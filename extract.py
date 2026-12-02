@@ -10,11 +10,17 @@ import json, sys, time
 import UnityPy
 from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator
 
-UNITY = '6000.0.75f1'
+UNITY = '6000.0.85f2'
 BUNDLE = 'valheim_Data/StreamingAssets/SoftRef/Bundles/c4210710'
 
 # component kind -> fields that identify it
 KINDS = [
+    # how creatures come from other things: eggs hatch, young grow up, projectiles spawn, alternative spawn tables
+    ('egggrow', {'m_grownPrefab', 'm_requireNearbyFire'}),
+    ('growup', {'m_grownPrefab', 'm_inheritTame'}),
+    ('procreation', {'m_offspring', 'm_pregnancyDuration'}),
+    ('projectile', {'m_spawnOnHit', 'm_spawnOnHitChance'}),
+    ('altbiome', {'m_alts'}),
     ('recipe', {'m_minStationLevel', 'm_resources', 'm_item'}),
     ('item', {'m_itemData'}),
     ('piece', {'m_resources', 'm_craftingStation', 'm_category'}),
@@ -133,6 +139,7 @@ def main(game, out):
                                                 'm_food', 'm_foodStamina', 'm_foodEitr', 'm_value', 'm_dlc',
                                                 'm_questItem', 'm_icons', 'm_damages', 'm_buildPieces', 'm_description') if k in sh}
                 keep['m_icons'] = None
+                keep['m_attackProjectile'] = (sh.get('m_attack') or {}).get('m_attackProjectile')
                 keep = clean(af, keep)
                 result[kind].append(dict(prefab=prefab, shared=keep))
                 continue

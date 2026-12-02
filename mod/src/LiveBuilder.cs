@@ -39,6 +39,11 @@ namespace UnlockTree
         static string Label(string prefab, string token) =>
             !string.IsNullOrEmpty(token) && token.StartsWith("$") ? token : Pretty(prefab);
 
+        // ways of getting things that only the asset files tell (world locations, boss altars, eggs hatching,
+        // boss phases...): the live build takes them from the shipped tree
+        static readonly HashSet<string> ShippedOnly = new HashSet<string> {
+            "summon", "offer", "story", "start", "hatch", "growup", "breed", "lay", "throw", "phase", "death" };
+
         public static Tree Build(Tree shipped)
         {
             var t = new Tree { Source = "live" };
@@ -88,7 +93,9 @@ namespace UnlockTree
             // ---- creatures ----
             var chars = All<Character>().ToDictionary(x => x.name, x => x.c);
             var setter = new Dictionary<string, string>();
-            foreach (var kv in chars)
+            // variants placed by quests or code (no chest, asleep, numbered copies) come after their base creature
+            var variant = new Regex(@"(_nochest|_sleeping|_noarcher|_Summoned|_spiritcaller| \(\d+\))$");
+            foreach (var kv in chars.OrderBy(x => variant.IsMatch(x.Key) ? 1 : 0).ThenBy(x => x.Key.Length))
                 if (!string.IsNullOrEmpty(kv.Value.m_defeatSetGlobalKey) && !setter.ContainsKey(kv.Value.m_defeatSetGlobalKey))
                     setter[kv.Value.m_defeatSetGlobalKey] = "mob:" + kv.Key;
             for (int i = 1; i <= 3; i++)
@@ -104,9 +111,12 @@ namespace UnlockTree
                 {
                     int mask = (int)sp.m_biome;
                     if (!sp.m_enabled || !sp.m_prefab || mask == -1 || mask == 0 || mask >= 0xFFFF) continue;
+                    // a spawn list may name a spawner (Spawner_TrollFrost) rather than the creature
+                    var cs = sp.m_prefab.GetComponent<CreatureSpawner>();
+                    var mob = cs && cs.m_creaturePrefab ? cs.m_creaturePrefab.name : sp.m_prefab.name;
                     foreach (var b in Bits(mask))
                     {
-                        if (!spawnOpts.TryGetValue(sp.m_prefab.name, out var l)) spawnOpts[sp.m_prefab.name] = l = new List<(string, string)>();
+                        if (!spawnOpts.TryGetValue(mob, out var l)) spawnOpts[mob] = l = new List<(string, string)>();
                         if (!l.Contains(("biome:" + b, sp.m_requiredGlobalKey ?? ""))) l.Add(("biome:" + b, sp.m_requiredGlobalKey ?? ""));
                     }
                 }
@@ -271,14 +281,19 @@ namespace UnlockTree
             }
 
             // ---- conversions, producers, plants, fish, traders ----
-            void Convert(string st, GameObject from, GameObject to)
+            // smelters burn coal, the frost foundry frozen fuel; the frost kiln makes its product from fuel alone
+            void Convert(string st, GameObject from, GameObject to, ItemDrop fuelItem)
             {
-                if (from && to && Item(from.name) != null && Item(to.name) is Node n && Piece(st) != null)
-                    n.Add(new[] { from.name, st }, H("convert", ("st", st), ("src", from.name)));
+                var fuel = fuelItem && Item(fuelItem.name) != null ? new[] { fuelItem.name } : new string[0];
+                if (!to || !(Item(to.name) is Node n) || Piece(st) == null) return;
+                if (from && Item(from.name) != null)
+                    n.Add(new[] { from.name, st }.Concat(fuel), H("convert", ("st", st), ("src", from.name), ("fuel", fuel.FirstOrDefault())));
+                else if (!from && fuel.Length > 0)
+                    n.Add(new[] { st }.Concat(fuel), H("convert", ("st", st), ("src", fuel[0])));
             }
-            foreach (var (p, c) in All<Smelter>()) foreach (var cv in c.m_conversion) Convert(p, cv.m_from?.gameObject, cv.m_to?.gameObject);
-            foreach (var (p, c) in All<Fermenter>()) foreach (var cv in c.m_conversion) Convert(p, cv.m_from?.gameObject, cv.m_to?.gameObject);
-            foreach (var (p, c) in All<CookingStation>()) foreach (var cv in c.m_conversion) Convert(p, cv.m_from?.gameObject, cv.m_to?.gameObject);
+            foreach (var (p, c) in All<Smelter>()) foreach (var cv in c.m_conversion) Convert(p, cv.m_from?.gameObject, cv.m_to?.gameObject, c.m_fuelItem);
+            foreach (var (p, c) in All<Fermenter>()) foreach (var cv in c.m_conversion) Convert(p, cv.m_from?.gameObject, cv.m_to?.gameObject, null);
+            foreach (var (p, c) in All<CookingStation>()) foreach (var cv in c.m_conversion) Convert(p, cv.m_from?.gameObject, cv.m_to?.gameObject, c.m_fuelItem);
             foreach (var (p, c) in All<SapCollector>())
                 if (c.m_spawnItem && Item(c.m_spawnItem.name) is Node n && Piece(p) != null) n.Add(new[] { p }, H("produce", ("st", p)));
             foreach (var (p, c) in All<Beehive>())
@@ -332,9 +347,9 @@ namespace UnlockTree
             foreach (var sn in shipped.Nodes.Values)
                 foreach (var o in sn.Options)
                 {
-                    bool locOnly = o.How.Any(h => h["loc"] != null) || o.How.Any(h => new[] { "summon", "offer", "story", "start" }.Contains((string)h["t"]));
-                    if (!locOnly) continue;
+                    bool locOnly = o.How.Any(h => h["loc"] != null) || o.How.Any(h => ShippedOnly.Contains((string)h["t"]));
                     var n = t.Get(sn.Id);
+                    if (!locOnly && n != null && n.Options.Count > 0) continue;
                     if (n == null)
                     {
                         if (sn.Kind == "gate") n = t.Make(sn.Id, "gate", sn.Token);
@@ -353,6 +368,11 @@ namespace UnlockTree
                     foreach (var h in o.How.DefaultIfEmpty(null)) n.Add(o.Req, h);
                     merged++;
                 }
+            // ---- every build piece: above, a piece only came in when something needed it (a station, a kiln...).
+            // The window groups them (walls, furniture...) so the tree stays readable ----
+            foreach (var p in toolFor.Keys.ToList())
+                if (prefabs.TryGetValue(p, out var go) && go && go.GetComponent<Piece>() is Piece pc && pc.m_enabled) Piece(p);
+
             // labels for nodes the game has no name for
             foreach (var n in t.Nodes.Values)
                 if (shipped.Get(n.Id) is Node sn) { n.En = n.En ?? sn.En; n.Fr = n.Fr ?? sn.Fr; }

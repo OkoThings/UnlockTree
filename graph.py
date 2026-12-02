@@ -14,6 +14,8 @@ BIOME_TOKEN = {'Meadows': 'biome_meadows', 'BlackForest': 'biome_blackforest', '
                'Mountain': 'biome_mountain', 'Plains': 'biome_plains', 'Ocean': 'biome_ocean',
                'Mistlands': 'biome_mistlands', 'AshLands': 'biome_ashlands', 'DeepNorth': 'biome_deepnorth'}
 IMMUNE = {3, 4}  # HitData.DamageModifier Immune / Ignore
+# creature variants placed by quests/code (no chest, asleep, numbered copies): the base creature comes first
+VARIANT = r'(_nochest|_sleeping|_noarcher|_Summoned|_spiritcaller| \(\d+\))$'
 
 
 def load(here):
@@ -67,6 +69,7 @@ def build(here):
         return [pretty(prefab)] * 2
 
     items = {i['prefab']: i['shared'] for i in d['item'] if i['prefab']}
+    craftable_items = {r['data']['m_item'] for r in d['recipe'] if r['data'].get('m_enabled')}
     def item(p):
         sh = items.get(p)
         if sh is None: return None
@@ -88,6 +91,7 @@ def build(here):
         for v in w['data']['m_locations']:
             if v.get('m_enable'):
                 loc_biomes.setdefault(v['m_prefabName'], set()).update(bits(v['m_biome']))
+                if v.get('m_name') and v['m_name'] != v['m_prefabName']: loc_biomes.setdefault(v['m_name'], set()).update(bits(v['m_biome']))
                 if v.get('m_group'): loc_biomes.setdefault('group:' + v['m_group'], set()).update(bits(v['m_biome']))
     # breakables spawn fragments / logs when destroyed: those inherit the parent's biomes
     links = {}
@@ -103,12 +107,22 @@ def build(here):
     # ---- creatures: spawn biomes, drops, bosses ----
     chars = {c['prefab']: c['data'] for c in d['character'] if c['prefab']}
     spawn_opts = {}
+    spawner_of = {o['prefab']: o['data'].get('m_creaturePrefab') for o in d['creaturespawner']}
     for sl in d['spawnlist']:
         for s in sl['data']['m_spawners']:
             if s.get('m_enabled') and s.get('m_prefab') and s['m_biome'] not in (-1, 0) and s['m_biome'] < 0xFFFF:
+                mob = spawner_of.get(s['m_prefab']) or s['m_prefab']
                 for bit, b in BIOMES:
                     if s['m_biome'] & bit:
-                        spawn_opts.setdefault(s['m_prefab'], []).append(('biome:' + b, s.get('m_requiredGlobalKey') or ''))
+                        spawn_opts.setdefault(mob, []).append(('biome:' + b, s.get('m_requiredGlobalKey') or ''))
+    for ab in d.get('altbiome', []):
+        for a in ab['data']['m_alts']:
+            if not a.get('m_enabled'): continue
+            for sp in a.get('m_spawn') or []:
+                if sp.get('m_enabled') and sp.get('m_prefab'):
+                    for b in bits(a['m_biome']): spawn_opts.setdefault(sp['m_prefab'], []).append(('biome:' + b, ''))
+            for v in a.get('m_addVegetation') or []:
+                if v.get('m_enable') and v.get('m_prefab'): veg_biomes.setdefault(v['m_prefab'], set()).update(bits(a['m_biome']))
     offerings = {}
     for o in d['offering']:
         x = o['data']
@@ -163,8 +177,9 @@ def build(here):
         return loc_biomes.get(n) or folder_biome(path), loc_keys.get(n, set())
     loc_opts = {}  # target id -> list of options from location contents
     _chars = {c['prefab']: c['data'] for c in d['character'] if c['prefab']}
+    _dod = {o['prefab']: o['data'].get('m_dropWhenDestroyed') for o in d['dropondestroyed'] if o['prefab']}
     _setter = {}
-    for c, x in _chars.items():
+    for c, x in sorted(_chars.items(), key=lambda kv: (bool(re.search(VARIANT, kv[0])), len(kv[0]))):
         if x.get('m_defeatSetGlobalKey'): _setter.setdefault(x['m_defeatSetGlobalKey'], 'mob:' + c)
     gkey_pending = lambda k: [_setter[k]] if k and k in _setter else []
     def add_loc(target, path, req=(), how=None):
@@ -179,6 +194,8 @@ def build(here):
         if r['kind'] == 'creaturespawner' and x.get('m_creaturePrefab'):
             k = gkey_pending(x.get('m_requiredGlobalKey'))
             add_loc('mob:' + x['m_creaturePrefab'], r['loc'], k, dict(t='spawn', after=k))
+            for e in (_dod.get(x['m_creaturePrefab']) or {}).get('m_drops', []):
+                if e.get('m_item'): add_loc(e['m_item'], r['loc'], (), dict(t='break', src=label(x['m_creaturePrefab'])))
         elif r['kind'] == 'spawnarea':
             for e in x.get('m_prefabs') or []:
                 if e.get('m_prefab'): add_loc('mob:' + e['m_prefab'], r['loc'], (), dict(t='spawn'))
@@ -219,7 +236,7 @@ def build(here):
         if b in prev_boss: n['story'] = True
 
     setter = {}
-    for c, x in chars.items():
+    for c, x in sorted(chars.items(), key=lambda kv: (bool(re.search(VARIANT, kv[0])), len(kv[0]))):
         k = x.get('m_defeatSetGlobalKey')
         if k and c.split('_p')[0] == c or (k and k not in setter): setter.setdefault(k, 'mob:' + c)
     for i in (1, 2, 3):
@@ -245,10 +262,35 @@ def build(here):
                 for o, h in loc_opts.get('mob:' + p, []): addopt(n, o, h)
             if not n['options']: n['unplaced'] = True
         return n
+    def link(mob, req, how):
+        n = creature(mob)
+        if n and all(r in nodes or item(r) for r in req):
+            addopt(n, req, how); n.pop('unplaced', None)
+    for o in d.get('egggrow', []):          # an egg hatches (kept warm)
+        if item(o['prefab']): link(o['data'].get('m_grownPrefab'), [o['prefab']], dict(t='hatch', src=o['prefab']))
+    for o in d.get('growup', []):           # the young grows up
+        if creature(o['prefab']): link(o['data'].get('m_grownPrefab'), ['mob:' + o['prefab']], dict(t='growup', src='mob:' + o['prefab']))
+    for o in d.get('procreation', []):      # tamed animals breed or lay eggs
+        off = o['data'].get('m_offspring')
+        if not creature(o['prefab']) or not off: continue
+        if off in chars: link(off, ['mob:' + o['prefab']], dict(t='breed', src='mob:' + o['prefab']))
+        elif item(off): addopt(nodes[off], ['mob:' + o['prefab']], dict(t='lay', src='mob:' + o['prefab']))
+    proj = {o['prefab']: o['data'] for o in d.get('projectile', [])}
+    for p, sh in items.items():             # thrown bombs that release a creature
+        x = proj.get(sh.get('m_attackProjectile'))
+        if x and x.get('m_spawnOnHit') in chars and p in craftable_items and item(p):
+            link(x['m_spawnOnHit'], [p], dict(t='throw', item=p))
+    for c in chars:                         # boss phases: X_p2 comes from X, X_p3 from X_p2
+        m = re.match(r'(.+)_p(\d)$', c)
+        if m and m.group(1) in chars:
+            prev = m.group(1) if m.group(2) == '2' else f'{m.group(1)}_p{int(m.group(2)) - 1}'
+            if prev in chars and creature(prev): link(c, ['mob:' + prev], dict(t='phase', src='mob:' + prev))
     for cd in d['chardrop']:
         p = cd['prefab']
         if not creature(p): continue
         for dr in cd['data']['m_drops']:
+            if dr.get('m_prefab') in chars and dr['m_prefab'] != p:   # appears when this one dies
+                link(dr['m_prefab'], ['mob:' + p], dict(t='death', src='mob:' + p))
             if dr.get('m_prefab') and dr.get('m_chance', 0) > 0 and item(dr['m_prefab']):
                 addopt(nodes[dr['m_prefab']], ['mob:' + p], dict(t='drop', chance=round(dr['m_chance'] * 100, 1),
                        lo=dr.get('m_amountMin', 1), hi=dr.get('m_amountMax', 1)))
@@ -367,9 +409,12 @@ def build(here):
     for o in d['conversion']:
         st = o['prefab']
         if not piece(st): continue
+        fuel = o['data'].get('m_fuelItem')
+        fuel = [fuel] if fuel and item(fuel) else []   # smelters burn coal, the frost foundry frozen fuel...
         for c in o['data']['m_conversion']:
             f, t = c.get('m_from'), c.get('m_to')
-            if f and t and item(f) and item(t): addopt(nodes[t], [f, st], dict(t='convert', st=st, src=f))
+            if f and t and item(f) and item(t): addopt(nodes[t], [f, st] + fuel, dict(t='convert', st=st, src=f, fuel=fuel[0] if fuel else None))
+            elif not f and t and fuel and item(t): addopt(nodes[t], [st] + fuel, dict(t='convert', st=st, src=fuel[0]))   # frost kiln: fuel only
     for o in d.get('itemspawner', []) + d.get('beehive', []):
         it = o['data'].get('m_spawnItem') or o['data'].get('m_honeyItem')
         if it and item(it) and piece(o['prefab']): addopt(nodes[it], [o['prefab']], dict(t='produce', st=o['prefab']))
@@ -425,6 +470,11 @@ def build(here):
     for it, opts in fallback.items():
         if not nodes[it]['options']:
             nodes[it]['unplaced'] = True; nodes[it]['fallback'] = opts
+
+    # ---- every build piece: above, a piece only came in when something needed it (a station, a kiln...).
+    # The mod groups them (walls, furniture...) so the tree stays readable ----
+    for p, x in pieces.items():
+        if x.get('m_enabled', 1): piece(p)
 
     # station levels: level L needs level L-1 plus one more extension (the easiest not yet used)
     # resolved after depths of extensions are known -> iterate

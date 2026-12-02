@@ -1,3 +1,14 @@
+## 0.3.0
+
+- Every build piece, and much more content: chickens (egg, chick, hen), tamed animals breeding, Hildir's quests
+  (bosses, chests, trophies, what she sells after each), the Bog Witch, Deep North (frost troll, the Frozen King's
+  phases and drops, Crown of Valheim, frozen fuel), boss phases, bomb-made creatures, ballista cogwheels.
+- Kilns and smelters now need their fuel.
+- Groups: three or more steps of the same sort under one parent (walls of one material, a forge's armour...)
+  are one stacked tile with a done/total count. Click it to open it, click again to close it; searching or
+  jumping to a step inside opens its group.
+- Right click or the mouse's back button goes back to the previous step.
+
 ## 0.2.2
 
 - Fix: the wire to a group of steps no longer cuts through its parent's name.

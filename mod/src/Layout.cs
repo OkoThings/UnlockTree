@@ -23,6 +23,12 @@ namespace UnlockTree
         static readonly HashSet<string> FoodStations = new HashSet<string> { "piece_cauldron", "piece_cookingstation", "piece_cookingstation_iron",
             "piece_oven", "fermenter", "piece_preptable", "piece_MeadCauldron" };
 
+        static bool Vehicle(string id)
+        {
+            var g = ZNetScene.instance ? ZNetScene.instance.GetPrefab(id) : null;
+            return g && (g.GetComponent<Ship>() || g.GetComponent<Vagon>() || g.GetComponent<TeleportWorld>());
+        }
+
         public static HashSet<string> Of(Tree t, Node n)
         {
             var s = new HashSet<string>();
@@ -36,6 +42,7 @@ namespace UnlockTree
                 case "piece": case "station": case "level": s.Add("build");
                     if (n.Kind != "piece") s.Add("craft");
                     if (FoodStations.Contains(n.Station ?? n.Id)) s.Add("food");
+                    if (Vehicle(n.Id)) s.Add("explore");
                     break;
                 case "tool": s.Add("craft"); s.Add("explore"); break;
                 case "item":
@@ -68,8 +75,12 @@ namespace UnlockTree
         public Dictionary<string, List<string>> Kids = new Dictionary<string, List<string>>();
         public List<string> Roots = new List<string>();
         public int Done, Total;
+        // groups: "group:<parent>|<sort>" -> its members; a closed group hides them, an open one hangs them off its tile
+        public Dictionary<string, List<string>> Groups = new Dictionary<string, List<string>>();
+        public Dictionary<string, string> GroupKey = new Dictionary<string, string>();
+        public Dictionary<string, string> GroupOf = new Dictionary<string, string>();
 
-        public static View Build(Tree t, Progress p, string theme, Dictionary<string, HashSet<string>> themes)
+        public static View Build(Tree t, Progress p, string theme, Dictionary<string, HashSet<string>> themes, ICollection<string> open = null)
         {
             var v = new View { Theme = theme };
             bool In(string id) => themes.TryGetValue(id, out var s) && s.Contains(theme);
@@ -107,6 +118,26 @@ namespace UnlockTree
                 });
             // Ocean always on top, then the other root biomes, then anything else
             v.Roots = v.Roots.OrderBy(r => r == "biome:Ocean" ? 0 : 1).ThenBy(r => t.Nodes[r].Kind == "biome" ? 0 : 1).ThenBy(r => t.Nodes[r].Depth).ToList();
+
+            // leaves of the same sort under the same parent become one tile
+            void Group(string pa, List<string> kids)
+            {
+                var leaves = kids.Where(k => !v.Kids.ContainsKey(k)).ToList();
+                foreach (var g in leaves.GroupBy(k => UnlockTree.Groups.Key(t.Nodes[k])).Where(g => g.Key != null && g.Count() >= UnlockTree.Groups.Min).ToList())
+                {
+                    var ms = g.ToList(); var gid = "group:" + (pa ?? "") + "|" + g.Key;
+                    v.Groups[gid] = ms; v.GroupKey[gid] = g.Key;
+                    int at = kids.IndexOf(ms[0]);
+                    kids.RemoveAll(x => ms.Contains(x)); kids.Insert(Math.Min(at, kids.Count), gid);
+                    v.Shown[gid] = ms.Any(m => v.Shown[m] == Look.Shown) ? Look.Shown : Look.Unknown;
+                    if (pa != null) v.Parent[gid] = pa;
+                    foreach (var m in ms) v.GroupOf[m] = gid;
+                    if (open != null && open.Contains(gid)) { v.Kids[gid] = ms; foreach (var m in ms) v.Parent[m] = gid; }
+                    else foreach (var m in ms) { v.Shown.Remove(m); v.Parent.Remove(m); }
+                }
+            }
+            foreach (var pa in v.Kids.Keys.ToList()) Group(pa, v.Kids[pa]);
+            Group(null, v.Roots);
             return v;
         }
     }
@@ -190,32 +221,47 @@ namespace UnlockTree
 
         /// Compact left-to-right tree: leaf children in rows of up to 5, at most 3 rows (wider rows beyond 15),
         /// sub-branches stacked as tightly as their columns allow. Hand-placed nodes (dev layout) win.
-        public static Dictionary<string, (float c, float r)> Place(View v)
+        public static Dictionary<string, (float c, float r)> Place(View v, Tree t)
         {
+            // The spine: biomes and bosses. At every node, the child whose branch leads to the most of them continues
+            // on the same row, so the whole progression (Meadows, Eikthyr, Black Forest, The Elder…) reads along one
+            // line, with everything else hanging below it.
+            var spineCount = new Dictionary<string, int>();
+            int Spine(string id)
+            {
+                if (spineCount.TryGetValue(id, out var c)) return c;
+                var k = t.Get(id)?.Kind;
+                c = k == "biome" || k == "boss" ? 1 : 0;
+                if (v.Kids.TryGetValue(id, out var ks)) foreach (var x in ks) c += Spine(x);
+                return spineCount[id] = c;
+            }
             Shape Walk(string id)
             {
                 var sh = new Shape(); sh.Add(id, 0, 0);
                 var kids = v.Kids.TryGetValue(id, out var l) ? l : new List<string>();
-                var leaves = kids.Where(k => !v.Kids.ContainsKey(k) || v.Kids[k].Count == 0).ToList();
-                var inner = kids.Except(leaves).ToList();
-                int row = 0;
+                var main = kids.Where(k => Spine(k) > 0).OrderByDescending(Spine).ThenBy(k => t.Get(k)?.Depth ?? 0).FirstOrDefault();
+                var leaves = kids.Where(k => k != main && (!v.Kids.ContainsKey(k) || v.Kids[k].Count == 0)).ToList();
+                var inner = kids.Where(k => k != main).Except(leaves).ToList();
+                // On the spine, this node's own branches hang below it (from row 1) and the next spine step comes after
+                // the widest of them, so every step has room for its items instead of all of them stacking downwards.
+                int top = main == null ? 0 : 1;
                 if (leaves.Count > 0)
                 {
                     // as few rows as rows of up to 5 allow (max 3), then balanced: 6 -> 3+3, 7 -> 4+3, 11 -> 4+4+3;
                     // beyond 15 items, 3 longer rows
                     int n = leaves.Count, rows = Math.Min(3, (n + 4) / 5), cols = (n + rows - 1) / rows;
-                    var blk = new Block { From = id, C = 1, R = 0, Cols = cols, Rows = rows };
-                    for (int i = 0; i < leaves.Count; i++) { sh.Add(leaves[i], 1 + i % cols, i / cols); blk.Ids.Add(leaves[i]); }
-                    if (leaves.Count > 1) sh.Blocks.Add(blk);
-                    row = rows;
+                    var blk = new Block { From = id, C = 1, R = top, Cols = cols, Rows = rows };
+                    for (int i = 0; i < n; i++) { sh.Add(leaves[i], 1 + i % cols, top + i / cols); blk.Ids.Add(leaves[i]); }
+                    if (n > 1) sh.Blocks.Add(blk);
                 }
                 foreach (var k in inner)
                 {
                     var sub = Walk(k);
                     var shifted = new Shape(); foreach (var (cid, c, r) in sub.Cells) shifted.Add(cid, c + 1, r);   // contour only, blocks untouched
-                    int y = sh.Cells.Count == 1 ? 0 : Math.Max(sh.Fit(shifted, 0), 0);
+                    int y = sh.Cells.Count == 1 ? top : Math.Max(sh.Fit(shifted, 0), top);
                     sh.Merge(sub, 1, y);
                 }
+                if (main != null) sh.Merge(Walk(main), sh.Cols.Keys.Max() + 1, 0);
                 return sh;
             }
             var all = new Shape();

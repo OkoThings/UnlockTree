@@ -10,7 +10,7 @@ namespace UnlockTree
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "okothings.unlocktree";
-        public const string Version = "0.2.2";
+        public const string Version = "0.3.0";
         internal static Plugin Instance;
         internal static BepInEx.Logging.ManualLogSource Log;
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;
@@ -45,6 +45,8 @@ namespace UnlockTree
                 SagaWindow.Toggle();
             else if (SagaWindow.IsOpen && Input.GetKeyDown(KeyCode.Escape) && !Ui.ConsumeEscape())
                 SagaWindow.Close();
+            else if (SagaWindow.IsOpen && !Ui.Typing && (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Mouse3)))
+                Ui.Back();   // right click or the mouse's back button
         }
 
         void LateUpdate() => Ui.WasTyping = Ui.Typing;

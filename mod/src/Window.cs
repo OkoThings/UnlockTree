@@ -67,6 +67,34 @@ namespace UnlockTree
         static Dictionary<string, HashSet<string>> _themes; static Tree _themesFor;
         static Dictionary<string, (float c, float r)> _pos;
         public static bool Arranging;
+        static readonly HashSet<string> _open = new HashSet<string>();   // groups the player opened
+
+        // ---------- groups ----------
+        static bool IsGroup(string id) => _view != null && id != null && _view.Groups.ContainsKey(id);
+        // a group is done when all its members are, available when one of them is reachable
+        static State St(string id)
+        {
+            if (!IsGroup(id)) return _prog.Of(id);
+            var ms = _view.Groups[id];
+            return ms.All(_prog.IsDone) ? State.Done : ms.Any(m => _prog.Of(m) != State.Locked) ? State.Available : State.Locked;
+        }
+        static bool IsDone(string id) => IsGroup(id) ? _view.Groups[id].All(_prog.IsDone) : _prog.IsDone(id);
+        static string GroupName(string id) =>
+            Groups.Name(_tree, _view.GroupKey[id], _view.Groups[id].Where(m => _prog.Of(m) != State.Locked));
+        static void BuildView()
+        {
+            _view = View.Build(_tree, _prog, _theme, _themes, _open);
+            // the selected step is inside a closed group (search, link, back): open it
+            if (_selected != null && _view.GroupOf.TryGetValue(_selected, out var g) && _open.Add(g))
+                _view = View.Build(_tree, _prog, _theme, _themes, _open);
+        }
+        static void ToggleGroup(string id)
+        {
+            if (!_open.Remove(id)) _open.Add(id);
+            if (id != _selected) Remember();
+            _selected = id;
+            BuildView(); Draw(); ShowDetail(id);
+        }
 
         // ---------- construction ----------
         static RectTransform Rect(string name, Transform parent)
@@ -132,6 +160,9 @@ namespace UnlockTree
                          "Unlock Tree", 34, Style.Gold, TextAlignmentOptions.Left, true);
             _count = Txt(Place(Rect("count", win), new Vector2(0, 1), new Vector2(1, 1), new Vector2(24, -58), new Vector2(-64, -14)),
                          "", 18, Style.Ink, TextAlignmentOptions.Right);
+            _backBtn = Btn(win, "←", 36, Back);
+            Place(_backBtn.GetComponent<RectTransform>(), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-548, -52), new Vector2(-508, -20));
+            UpdateBack();
             var x = Btn(win, "×", 32, SagaWindow.Close).GetComponent<RectTransform>();
             Place(x, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-50, -50), new Vector2(-18, -18));
 
@@ -141,7 +172,7 @@ namespace UnlockTree
             foreach (var th in Themes.All)
             {
                 var k = th.key;
-                _tabs[k] = Btn(bar, Text.L(th.en, th.fr), 150, () => { _theme = k; Refresh(); });
+                _tabs[k] = Btn(bar, Text.L(th.en, th.fr), 150, () => { if (k == _theme) return; Remember(); _theme = k; Refresh(); });
             }
             var spacer = Rect("sp", bar); spacer.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             _arrangeBtn = Btn(bar, Text.L("Arrange", "Disposer"), 120, () => { Arranging = !Arranging; Refresh(); });
@@ -302,7 +333,7 @@ namespace UnlockTree
             _tree = Provider.Current;
             if (_themesFor != _tree) { _themes = _tree.Nodes.Values.Where(n => n.Reachable).ToDictionary(n => n.Id, n => Themes.Of(_tree, n)); _themesFor = _tree; }
             _prog = Progress.Compute(_tree);
-            _view = View.Build(_tree, _prog, _theme, _themes);
+            BuildView();
             foreach (var th in Themes.All)
             {
                 var b = _tabs[th.key]; SetBtn(b, th.key == _theme);
@@ -313,14 +344,14 @@ namespace UnlockTree
             _arrangeBtn.gameObject.SetActive(Plugin.DevMode.Value);
             SetBtn(_arrangeBtn, Arranging); _resetBtn.gameObject.SetActive(Arranging);
             _count.text = $"{_prog.DoneCount} / {_prog.Total}";
-            int avail = _view.Shown.Keys.Count(id => _prog.Of(id) == State.Available);
+            int avail = _themes.Count(kv => kv.Value.Contains(_theme) && _prog.Of(kv.Key) == State.Available);
             _foot.text = Arranging
                 ? Text.L("Arrange (dev): every node is shown; drag them into place. Saved to BepInEx/config/unlocktree.layout.json, shipped by deploy.sh.",
                          "Disposer (dev) : tout est affiché ; glisse les éléments. Enregistré dans BepInEx/config/unlocktree.layout.json, intégré par deploy.sh.")
                 : Text.L($"{avail} available on this page · {_view.Done}/{_view.Total} done · tree {(_tree.Source == "live" ? "built from the game" : "shipped")}",
                          $"{avail} disponibles sur cette page · {_view.Done}/{_view.Total} faits · arbre {(_tree.Source == "live" ? "lu dans le jeu" : "intégré")}");
             if (_selected == null || !_view.Shown.ContainsKey(_selected))
-                _selected = _view.Shown.Keys.Where(id => _prog.Of(id) == State.Available).OrderBy(id => _tree.Nodes[id].Depth).FirstOrDefault()
+                _selected = _view.Shown.Keys.Where(id => !IsGroup(id) && _prog.Of(id) == State.Available).OrderBy(id => _tree.Nodes[id].Depth).FirstOrDefault()
                             ?? _view.Roots.FirstOrDefault();
             Draw(!Arranging);
             ShowDetail(_selected);
@@ -333,7 +364,7 @@ namespace UnlockTree
         static void Draw(bool scrollToFrontier = false)
         {
             for (int i = _content.childCount - 1; i >= 0; i--) Object.Destroy(_content.GetChild(i).gameObject);
-            _pos = Layout.Place(_view);
+            _pos = Layout.Place(_view, _tree);
             float maxC = _pos.Values.Select(p => p.c).DefaultIfEmpty(0).Max(), maxR = _pos.Values.Select(p => p.r).DefaultIfEmpty(0).Max();
             _content.sizeDelta = new Vector2((maxC + 1) * Layout.CW + 20, (maxR + 1) * Layout.CH + 24);
             var edges = Rect("edges", _content); edges.anchorMin = edges.anchorMax = edges.pivot = new Vector2(0, 1);
@@ -345,17 +376,17 @@ namespace UnlockTree
                 var tl = At((bl.C, bl.R)) + new Vector2(-Layout.CW / 2 + 4, IconY - 4);
                 var box = Rect("block:" + bl.From, edges); box.anchorMin = box.anchorMax = new Vector2(0, 1); box.pivot = new Vector2(0, 1);
                 box.anchoredPosition = tl; box.sizeDelta = new Vector2(bl.Cols * Layout.CW - 8, bl.Rows * Layout.CH - 8);
-                var done = bl.Ids.All(_prog.IsDone);
+                var done = bl.Ids.All(IsDone);
                 Img(box, done ? new Color(.85f, .65f, .3f, .55f) : new Color(.6f, .6f, .6f, .35f)).raycastTarget = false;          // rim
                 Img(Place(Rect("fill", box), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2)), new Color(.05f, .04f, .03f, .6f)).raycastTarget = false;
-                var st = bl.Ids.All(_prog.IsDone) ? State.Done : _prog.IsDone(bl.From) ? State.Available : State.Locked;
+                var st = bl.Ids.All(IsDone) ? State.Done : IsDone(bl.From) || (IsGroup(bl.From) && St(bl.From) != State.Locked) ? State.Available : State.Locked;
                 // the wire ends on the box's left border, half a cell before a normal child, so bend it just before the
                 // border (in the gap after the parent's label) rather than halfway, which would cut through the label
                 var boxLeft = At((bl.C, bl.R)) - new Vector2(Layout.CW / 2 - 4, 0);
                 Edge(edges, At(fp), boxLeft, st, boxLeft.x - 4);
             }
             foreach (var kv in _view.Parent)
-                if (!boxed.Contains(kv.Key) && _pos.TryGetValue(kv.Key, out var c) && _pos.TryGetValue(kv.Value, out var p)) Edge(edges, At(p), At(c), _prog.Of(kv.Key));
+                if (!boxed.Contains(kv.Key) && _pos.TryGetValue(kv.Key, out var c) && _pos.TryGetValue(kv.Value, out var p)) Edge(edges, At(p), At(c), St(kv.Key));
             foreach (var kv in _pos) NodeWidget(kv.Key, At(kv.Value));
             if (scrollToFrontier && _selected != null && _pos.TryGetValue(_selected, out var sp))
             {
@@ -383,39 +414,99 @@ namespace UnlockTree
 
         static void NodeWidget(string id, Vector2 at)
         {
-            var n = _tree.Get(id); var st = _prog.Of(id);
+            bool grp = IsGroup(id);
+            var n = grp ? null : _tree.Get(id); var st = St(id);
+            var col = st == State.Done ? new Color(.9f, .7f, .3f, 1) : st == State.Available ? new Color(.75f, .85f, .95f, 1) : new Color(.45f, .45f, .45f, .9f);
+            if (grp)
+            {
+                // two cards behind the tile: it reads as a pile of steps
+                for (int k = 2; k >= 1; k--)
+                {
+                    var back = Rect("stack", _content); back.anchorMin = back.anchorMax = new Vector2(0, 1); back.pivot = new Vector2(.5f, .5f);
+                    back.anchoredPosition = at + new Vector2(5 * k, 5 * k); back.sizeDelta = new Vector2(60, 60);
+                    Img(back, new Color(col.r * .6f, col.g * .6f, col.b * .6f, .9f), Style.Slot).raycastTarget = false;
+                }
+            }
             var r = Rect(id, _content); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(.5f, .5f);
             r.anchoredPosition = at; r.sizeDelta = new Vector2(60, 60);
-            var frame = Img(r, st == State.Done ? new Color(.9f, .7f, .3f, 1) : st == State.Available ? new Color(.75f, .85f, .95f, 1) : new Color(.45f, .45f, .45f, .9f), Style.Slot);
+            var frame = Img(r, col, Style.Slot);
             if (!Style.Slot) frame.color = st == State.Done ? new Color(.45f, .35f, .15f) : st == State.Available ? new Color(.2f, .27f, .33f) : new Color(.15f, .15f, .15f);
-            var icon = Unknown(id) ? null : Icons.For(_tree, n);
+            Sprite icon = null;
+            if (grp && !Unknown(id))
+            {
+                var ms = _view.Groups[id];
+                var face = ms.FirstOrDefault(_prog.IsDone) ?? ms.FirstOrDefault(m => _prog.Of(m) == State.Available);
+                icon = face != null ? Icons.For(_tree, _tree.Get(face)) : null;
+            }
+            else if (!grp && !Unknown(id)) icon = Icons.For(_tree, n);
             var ir = Place(Rect("icon", r), Vector2.zero, Vector2.one, new Vector2(8, 8), new Vector2(-8, -8));
             if (Unknown(id)) Txt(ir, "?", 30, Style.Dim, TextAlignmentOptions.Center, true);
             else if (icon) { var ii = Img(ir, st == State.Locked ? new Color(0, 0, 0, .85f) : Color.white); ii.sprite = icon; ii.type = Image.Type.Simple; ii.preserveAspect = true; ii.raycastTarget = false; }
-            else Txt(ir, Glyph(n), 26, st == State.Locked ? Style.Dim : Style.Gold, TextAlignmentOptions.Center, true);
-            if (_prog.Implied.Contains(id)) frame.color = new Color(.7f, .6f, .4f, .8f);
+            else Txt(ir, grp ? "…" : Glyph(n), 26, st == State.Locked ? Style.Dim : Style.Gold, TextAlignmentOptions.Center, true);
+            if (!grp && _prog.Implied.Contains(id)) frame.color = new Color(.7f, .6f, .4f, .8f);
+            if (grp)
+            {
+                // count badge (done / members) in the top right corner, and an open/closed marker
+                var ms = _view.Groups[id];
+                var badge = Place(Rect("count", r), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-30, -16), new Vector2(14, 6));
+                Img(badge, new Color(0, 0, 0, .8f), Style.Slot).raycastTarget = false;
+                // an Image and a text can't share a GameObject (one Graphic each): the text goes on a child
+                Txt(Place(Rect("n", badge), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero), $"{ms.Count(_prog.IsDone)}/{ms.Count}", 12, st == State.Done ? Style.Gold : Style.Ink, TextAlignmentOptions.Center).textWrappingMode = TextWrappingModes.NoWrap;
+                var mark = Place(Rect("open", r), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-4, 2), new Vector2(14, 20));
+                Txt(mark, _open.Contains(id) ? "−" : "+", 18, Style.Gold, TextAlignmentOptions.Center, true);
+            }
             var lab = Place(Rect("label", r), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(-(Layout.CW / 2 - 4), -38), new Vector2(Layout.CW / 2 - 4, -3));
-            var lt = Txt(lab, Unknown(id) ? "" : Text.Name(_tree, id), 13, st == State.Locked ? Style.Dim : st == State.Done ? Style.Gold : Style.Ink, TextAlignmentOptions.Top);
+            var lt = Txt(lab, Unknown(id) ? "" : grp ? GroupName(id) : Text.Name(_tree, id), 13, st == State.Locked ? Style.Dim : st == State.Done ? Style.Gold : Style.Ink, TextAlignmentOptions.Top);
             lt.fontSize = 13; lt.enableAutoSizing = true; lt.fontSizeMin = 10; lt.fontSizeMax = 13; lt.lineSpacing = -12;
-            if (n.Kind == "biome" || n.Kind == "boss") r.localScale = Vector3.one * 1.15f;
+            if (n != null && (n.Kind == "biome" || n.Kind == "boss")) r.localScale = Vector3.one * 1.15f;
             if (id == _selected) Img(Place(Rect("sel", r), Vector2.zero, Vector2.one, new Vector2(-4, -4), new Vector2(4, 4)), new Color(1, 1, 1, .18f)).raycastTarget = false;
             var b = r.gameObject.AddComponent<Button>(); b.transition = Selectable.Transition.ColorTint;
-            b.onClick.AddListener(() => { if (!Arranging) { _selected = id; Draw(); ShowDetail(id); } });
+            b.onClick.AddListener(() =>
+            {
+                if (Arranging) return;
+                if (grp) { ToggleGroup(id); return; }
+                if (id != _selected) { Remember(); _selected = id; Draw(); ShowDetail(id); }
+            });
             if (Arranging) r.gameObject.AddComponent<Dragger>().Id = id;
         }
 
         // not discovered yet: shown as "?" to players; the dev sees everything while arranging
-        static bool Unknown(string id) => !Arranging && _prog.Of(id) == State.Locked;
-        static string Name(string id) => Unknown(id) ? "?" : Text.Name(_tree, id);
+        static bool Unknown(string id) => !Arranging && St(id) == State.Locked;
+        static string Name(string id) => Unknown(id) ? "?" : IsGroup(id) ? GroupName(id) : Text.Name(_tree, id);
         static string Link(string id, string text) => $"<link=\"{id}\"><u>{text}</u></link>";
 
         /// Select a node from the detail panel: stay on this page if it's here, otherwise go to a page that has it.
         public static void Jump(string id)
         {
+            if (IsGroup(id)) { if (id != _selected) Remember(); _selected = id; BuildView(); Draw(); ShowDetail(id); return; }
             if (_tree.Get(id) == null || !_themes.TryGetValue(id, out var ths)) return;
+            if (id != _selected) Remember();
             if (!ths.Contains(_theme)) _theme = Themes.All.Select(t => t.key).First(ths.Contains);
             _selected = id;
             Refresh();
+        }
+
+        // ---------- back ----------
+        // Browser-like history of where the player was (page, selected step, scroll). Every page change, jump and
+        // click on a step is a step back; right click, the mouse's back button or the ← button go back.
+        static readonly List<(string theme, string sel, Vector2 scroll)> _history = new List<(string, string, Vector2)>();
+        static Button _backBtn;
+        static void Remember()
+        {
+            if (!_content) return;
+            _history.Add((_theme, _selected, _content.anchoredPosition));
+            if (_history.Count > 50) _history.RemoveAt(0);
+            UpdateBack();
+        }
+        static void UpdateBack() { if (_backBtn) _backBtn.GetComponentInChildren<TMP_Text>().color = _history.Count > 0 ? Style.Ink : Style.Dim; }
+        public static void Back()
+        {
+            if (_history.Count == 0) return;
+            var (theme, sel, scroll) = _history[_history.Count - 1]; _history.RemoveAt(_history.Count - 1);
+            _theme = theme; _selected = sel;
+            Refresh();
+            _content.anchoredPosition = scroll;
+            UpdateBack();
         }
 
         static string Glyph(Node n) => n.Kind == "biome" ? "◈" : n.Kind == "tool" ? "⚒" : n.Kind == "gate" ? "⛩" : n.Kind == "boss" ? "☠" : "?";
@@ -424,6 +515,7 @@ namespace UnlockTree
         static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
         static void ShowDetail(string id)
         {
+            if (IsGroup(id)) { GroupDetail(id); return; }
             var n = _tree.Get(id);
             if (n == null) { _detailText.text = ""; return; }
             var sb = new StringBuilder(); var st = _prog.Of(id);
@@ -463,6 +555,28 @@ namespace UnlockTree
             foreach (var x in un.OrderBy(x => _tree.Nodes[x].Depth).Take(30))
                 sb.Append($"<color=#{Hex(_prog.IsDone(x) ? Style.Gold : _prog.Of(x) == State.Available ? Style.Steel : Style.Dim)}>{Link(x, Name(x))}</color>   ");
             if (un.Count > 30) sb.Append(Text.L($"… +{un.Count - 30}", $"… +{un.Count - 30}"));
+            _detailText.text = sb.ToString();
+        }
+
+        static void GroupDetail(string id)
+        {
+            var ms = _view.Groups[id]; var sb = new StringBuilder();
+            int done = ms.Count(_prog.IsDone);
+            sb.Append($"<size=24><b>{Name(id)}</b></size>\n");
+            sb.Append($"<color=#{Hex(done == ms.Count ? Style.Gold : Style.Steel)}>{Text.L($"{done} of {ms.Count} done", $"{done} sur {ms.Count} faits")}</color>\n");
+            sb.Append($"<i><color=#{Hex(Style.Dim)}>{(_open.Contains(id) ? Text.L("Click the tile again to close the group.", "Clique encore sur la case pour refermer le groupe.") : Text.L("Click the tile to open the group.", "Clique sur la case pour ouvrir le groupe."))}</color></i>\n\n");
+            if (_view.Parent.TryGetValue(id, out var pa))
+                sb.Append($"<b>{Text.L("Comes after", "Vient après")}</b>  {Link(pa, Name(pa))}\n\n");
+            foreach (var (label, sel) in new (string, System.Func<string, bool>)[] {
+                (Text.L("Available", "Disponibles"), m => _prog.Of(m) == State.Available),
+                (Text.L("Done", "Faits"), m => _prog.IsDone(m)),
+                (Text.L("Not discovered", "Pas découverts"), m => _prog.Of(m) == State.Locked) })
+            {
+                var part = ms.Where(sel).ToList(); if (part.Count == 0) continue;
+                sb.Append($"<b>{label}</b> ({part.Count})\n");
+                var c = _prog.Of(part[0]) == State.Done ? Style.Gold : _prog.Of(part[0]) == State.Available ? Style.Steel : Style.Dim;
+                sb.Append($"<color=#{Hex(c)}>{string.Join("   ", part.Select(m => Link(m, Name(m))))}</color>\n\n");
+            }
             _detailText.text = sb.ToString();
         }
 
@@ -532,6 +646,19 @@ namespace UnlockTree
             var go = prefab != null ? ZNetScene.instance?.GetPrefab(prefab) : null;
             return go && go.GetComponent<Piece>() is Piece p ? p.m_icon : null;
         }
+        /// Icon of a tool tier: the plain tool, not a rare variant that happens to be reachable early.
+        /// 0 = one-handed tool of that skill (Stone / Flint / Bronze axe…), 1 = two-handed or dual of that skill
+        /// (pickaxes, battleaxes, Early Axes from the curious axe heads), 2 = anything else (bombs, crossbows).
+        static int ToolRank(string prefab, string tool)
+        {
+            var go = ObjectDB.instance?.GetItemPrefab(prefab);
+            var sh = go && go.GetComponent<ItemDrop>() is ItemDrop d ? d.m_itemData.m_shared : null;
+            if (sh == null) return 3;
+            var skill = tool == "pickaxe" ? Skills.SkillType.Pickaxes : Skills.SkillType.Axes;
+            if (sh.m_skillType != skill) return 2;
+            return sh.m_itemType == ItemDrop.ItemData.ItemType.OneHandedWeapon ? 0 : 1;
+        }
+
         public static Sprite For(Tree t, Node n)
         {
             if (Cache.TryGetValue(n.Id, out var s)) return s;
@@ -540,7 +667,10 @@ namespace UnlockTree
                 case "item": s = ItemIcon(n.Id); break;
                 case "piece": case "station": s = PieceIcon(n.Id); break;
                 case "level": s = PieceIcon(n.Station); break;
-                case "tool": s = ItemIcon(n.Options.Select(o => o.Req.FirstOrDefault()).Where(x => x != null).OrderBy(x => t.Get(x)?.Depth ?? 99).FirstOrDefault()); break;
+                case "tool":
+                    s = ItemIcon(n.Options.Select(o => o.Req.FirstOrDefault()).Where(x => x != null)
+                        .OrderBy(x => ToolRank(x, n.Tool)).ThenBy(x => t.Get(x)?.Depth ?? 99).FirstOrDefault());
+                    break;
                 case "gate": s = ItemIcon(n.Options.SelectMany(o => o.Req).FirstOrDefault()); break;
                 case "mob": case "boss":
                     var cd = ZNetScene.instance?.GetPrefab(n.Prefab)?.GetComponent<CharacterDrop>();

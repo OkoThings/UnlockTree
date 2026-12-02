@@ -80,13 +80,20 @@ namespace UnlockTree
                 case "story": return L("Next biome after defeating ", "Biome suivant après avoir vaincu ") + N("boss");
                 case "start": return L("Where every journey starts", "Là où tout commence");
                 case "tool": s = L($"Any tool of tier {h["tier"]}", $"Outil de niveau {h["tier"]}"); break;
-                case "convert": s = L("Process in a ", "Transformer dans : ") + N("st"); break;
+                case "convert": s = L("Process in a ", "Transformer dans : ") + N("st") + (h["fuel"] != null && h["fuel"].Type != JTokenType.Null ? L(", burning ", ", avec : ") + N("fuel") : ""); break;
                 case "produce": s = L("Collected from a ", "Récolté sur : ") + N("st"); break;
                 case "grow": s = L("Grows from a planted ", "Pousse depuis : ") + N("st"); break;
                 case "lure": s = L("Lured to a ", "Attiré par : ") + N("st"); break;
                 case "fish": s = L("Fish with ", "Pêcher avec : ") + N("bait"); break;
                 case "buy": s = L($"Buy from {Src(h["src"])} for {h["price"]} coins", $"Acheter à {Src(h["src"])} pour {h["price"]} pièces"); break;
                 case "level": s = L("Previous level plus one more upgrade", "Niveau précédent plus une amélioration"); break;
+                case "hatch": s = L("Hatches from a warm ", "Éclot d'un œuf gardé au chaud : ") + N("src"); break;
+                case "growup": s = L("Grows up from a ", "Grandit à partir de : ") + N("src"); break;
+                case "breed": s = L("Born to tamed ", "Naît de : ") + N("src") + L("", " apprivoisés"); break;
+                case "lay": s = L("Laid by tamed ", "Pondu par : ") + N("src") + L("", " apprivoisées"); break;
+                case "throw": s = L("Released by throwing ", "Libéré en lançant : ") + N("item"); break;
+                case "phase": s = L("Next phase of ", "Phase suivante de : ") + N("src"); break;
+                case "death": s = L("Appears when this one dies: ", "Apparaît à la mort de : ") + N("src"); break;
                 default: s = L("Get it", "Obtenir"); break;
             }
             if (biome != null) s += L(" in ", ", ") + Name(t, biome);
