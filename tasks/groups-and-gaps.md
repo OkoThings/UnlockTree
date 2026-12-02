@@ -28,7 +28,8 @@ Legend: [x] done · [~] written, builds, not yet tested in game · [ ] open
 - [~] Detail panel for a group: its members, done or not
 
 ## 3. Ship
-- [ ] Deploy dev, test in game (user)
+- [~] Deploy dev, test in game (user): group badge crash fixed (Image + text on one GameObject)
+- [x] 0.3.0 committed, pushed, published on Thunderstore (2026-12-03)
 - [x] Web page (okosaga.html) regenerated
 
 ## Still missing (the game files say nothing more)
