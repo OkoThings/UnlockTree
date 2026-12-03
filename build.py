@@ -149,10 +149,13 @@ def main(src, out):
             if all(r in depth for r in o):
                 for r in o:
                     if r in keep and r != j: needed_by[r].add(j)
+    imp = graph.importance(nodes, set(keep))
     for i in all_nodes:
             w, more = ways(i)
-            u = sorted(needed_by[i], key=lambda j: (depth.get(j, 0), nodes[j]['en']))
-            detail[i] = dict(u=u, w=w, more=more, desc=nodes[i].get('desc'), lo=bool(nodes[i].get('loose')))
+            # what it unlocks, most useful first
+            u = sorted(needed_by[i], key=lambda j: (-imp[j][0], nodes[j]['en']))
+            detail[i] = dict(u=u, w=w, more=more, desc=nodes[i].get('desc'), lo=bool(nodes[i].get('loose')),
+                             imp=[imp[i][2], imp[i][1], len(imp)])
     names = {}
     def name(i):
         if i in nodes and i not in names:

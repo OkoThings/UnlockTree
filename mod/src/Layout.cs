@@ -12,8 +12,9 @@ namespace UnlockTree
     /// (a sword is both crafting and combat). Biomes belong to every theme: they are the spine of each tree.
     public static class Themes
     {
+        public const string Everything = "all";   // the page with every step; every node belongs to it
         public static readonly (string key, string en, string fr)[] All = {
-            ("explore", "Exploration", "Exploration"), ("craft", "Crafting", "Artisanat"), ("build", "Building", "Construction"),
+            (Everything, "All", "Tout"), ("explore", "Exploration", "Exploration"), ("craft", "Crafting", "Artisanat"), ("build", "Building", "Construction"),
             ("combat", "Combat", "Combat"), ("food", "Food & farming", "Cuisine & culture") };
 
         static readonly HashSet<int> Weapons = new HashSet<int> { 3, 4, 14, 20, 22, 5 };       // one/two-handed, bow, torch?, shield
@@ -31,7 +32,7 @@ namespace UnlockTree
 
         public static HashSet<string> Of(Tree t, Node n)
         {
-            var s = new HashSet<string>();
+            var s = new HashSet<string> { Everything };
             var hows = n.Options.SelectMany(o => o.How).Select(h => (string)h["t"]).ToList();
             var bestHow = n.Best?.How.Select(h => (string)h["t"]).FirstOrDefault();
             switch (n.Kind)

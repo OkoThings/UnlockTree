@@ -1,3 +1,14 @@
+## 0.4.0
+
+- Importance: every step shows how useful it is for getting other things (PageRank style: what needs it, and how
+  useful those are in turn), from "Useless elsewhere" to "Essential", with its rank. "Unlocks" lists the most
+  useful first.
+- "All" tab: the whole tree on one page.
+- Zoom: Ctrl + mouse wheel, around the mouse (20% to 150%).
+- Groups open as a panel floating over the tree: the layout no longer moves. Esc or a click elsewhere closes it.
+- Fix: a group tile's count crashed the drawing of the tree.
+- Fix: group names used the wrong build-menu tab (Deep North pieces were called "Feasts").
+
 ## 0.3.0
 
 - Every build piece, and much more content: chickens (egg, chick, hen), tamed animals breeding, Hildir's quests

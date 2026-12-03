@@ -539,3 +539,31 @@ def tree(nodes, depth):
         if not reqs: continue
         parent[i] = max(reqs, key=lambda r: (era.get(r, 0), depth[r], PRIO.get(nodes[r]['kind'], 0)))
     return era, parent
+
+
+def importance(nodes, keep):
+    """How useful each node is for getting *other* things, PageRank style: a node passes its own weight on to
+    what it needs, split evenly between its ways of getting it (OR) and then between that way's requirements
+    (AND). So something many things need, or that a few very useful things need (the bell that opens the
+    Queen's door, wood), ranks high; something nothing needs only keeps the base weight.
+    Returns {id: (score, rank, tier)}: rank 1 = most useful; tier 0 = nothing needs it, else 1..5."""
+    users = collections.defaultdict(list)
+    for x in keep:
+        opts = [o for o in nodes[x]['options'] if all(r in keep for r in o)]
+        for o in opts:
+            rs = [r for r in set(o) if r != x]
+            for r in rs: users[r].append((x, 1 / (len(opts) * len(rs))))
+    N, d = len(keep), .85
+    s = dict.fromkeys(keep, 1 / N)
+    for _ in range(60):
+        s = {i: (1 - d) / N + d * sum(s[x] * w for x, w in users[i]) for i in keep}
+    return rank_tiers(s, {i for i in keep if users[i]})
+
+
+def rank_tiers(s, used):
+    # rank among everything; tiers among what something needs (the rest is tier 0)
+    order = sorted(s, key=lambda i: -s[i])
+    uorder = [i for i in order if i in used]
+    cut = [(.05, 5), (.15, 4), (.35, 3), (.65, 2), (1.01, 1)]
+    tier = {i: next(t for f, t in cut if k < f * len(uorder)) for k, i in enumerate(uorder)}
+    return {i: (s[i], k + 1, tier.get(i, 0)) for k, i in enumerate(order)}

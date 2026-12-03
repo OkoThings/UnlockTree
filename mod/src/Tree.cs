@@ -25,6 +25,7 @@ namespace UnlockTree
         public Option Best;
         public string Parent;
         public bool Reachable => Depth != int.MaxValue;
+        public double Imp; public int ImpRank, ImpTier;   // Importance.Compute
 
         public void Add(IEnumerable<string> req, JObject how)
         {
@@ -42,6 +43,7 @@ namespace UnlockTree
         public string Source = "?";
         public Dictionary<string, List<string>> Unlocks = new Dictionary<string, List<string>>();
         public Dictionary<string, List<string>> MobDrops;
+        public int ImpTotal;
 
         public Node Get(string id) => id != null && Nodes.TryGetValue(id, out var n) ? n : null;
 
@@ -126,6 +128,7 @@ namespace UnlockTree
                             if (!Unlocks.TryGetValue(r, out var l)) Unlocks[r] = l = new List<string>();
                             if (!l.Contains(n.Id)) l.Add(n.Id);
                         }
+            Importance.Compute(this);
         }
 
         // station level L needs level L-1 plus one more extension: the easiest one not yet counted

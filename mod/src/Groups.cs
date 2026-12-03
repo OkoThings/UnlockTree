@@ -34,30 +34,23 @@ namespace UnlockTree
                     var pc = ZNetScene.instance ? ZNetScene.instance.GetPrefab(n.Id)?.GetComponent<Piece>() : null;
                     if (!pc) return "piece";
                     var main = pc.m_resources?.Where(r => r.m_resItem).OrderByDescending(r => r.m_amount).FirstOrDefault()?.m_resItem;
-                    return "piece:" + (int)pc.m_category + (main ? ":" + main.name : "");
+                    int cat = (int)pc.m_category == 5 ? 2 : (int)pc.m_category;   // Deep North pieces (67° roofs...) are building pieces
+                    return "piece:" + cat + (main ? ":" + main.name : "");
                 case "item": return Bucket.TryGetValue(n.ItemType, out var b) ? "item:" + b : "item:misc";
                 case "mob": return "mob";
             }
             return null;
         }
 
-        // piece category -> the label token its build menu shows ($hud_building, $hud_furniture...)
-        static Dictionary<int, string> _catTokens;
+        // Piece.PieceCategory -> the game's own tab label. Fixed on purpose: reading the labels off the piece tables
+        // mixed menus up (the Deep North pieces, category 5, have no tab of their own, so a feast table's
+        // "Feasts" got picked for them).
+        static readonly Dictionary<int, string> CatToken = new Dictionary<int, string> {
+            [0] = "$hud_misc", [1] = "$hud_crafting", [2] = "$hud_building", [3] = "$hud_building2", [4] = "$hud_furniture",
+            [5] = "$hud_building", [6] = "$hud_feasts", [7] = "$hud_food", [8] = "$hud_meads" };
         static string CategoryName(int cat)
         {
-            if (_catTokens == null)
-            {
-                _catTokens = new Dictionary<int, string>();
-                foreach (var go in ObjectDB.instance ? ObjectDB.instance.m_items : new List<GameObject>())
-                {
-                    var table = go && go.GetComponent<ItemDrop>() is ItemDrop d ? d.m_itemData.m_shared.m_buildPieces : null;
-                    if (!table || table.m_categories == null || table.m_categoryLabels == null) continue;
-                    for (int i = 0; i < table.m_categories.Count && i < table.m_categoryLabels.Count; i++)
-                        if (table.m_categoryLabels[i].StartsWith("$") && !_catTokens.ContainsKey((int)table.m_categories[i]))
-                            _catTokens[(int)table.m_categories[i]] = table.m_categoryLabels[i];
-                }
-            }
-            if (_catTokens.TryGetValue(cat, out var tok) && Localization.instance != null)
+            if (CatToken.TryGetValue(cat, out var tok) && Localization.instance != null)
             {
                 var s = Localization.instance.Localize(tok);
                 if (!string.IsNullOrEmpty(s) && !s.StartsWith("[")) return s;

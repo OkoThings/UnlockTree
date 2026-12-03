@@ -138,6 +138,9 @@ svg.edges rect.block { fill: rgba(16, 23, 30, .35); stroke: var(--locked); strok
   padding: 2px 8px; border-radius: 999px; border: 1px solid var(--locked); color: var(--ink-faint); }
 .pill.done { color: var(--gold); border-color: var(--gold); }
 .pill.reach { color: var(--steel); border-color: var(--steel); }
+.pill.imp { text-transform: none; letter-spacing: 0; cursor: help; }
+.pill.imp.i4, .pill.imp.i5 { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 60%, var(--locked)); }
+.pill.imp.i3 { color: var(--ink-dim); }
 .reqs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .req { display: inline-flex; gap: 6px; align-items: center; font: 500 .88rem var(--body); color: var(--ink-dim);
   background: var(--panel); border: 1px solid var(--locked); border-radius: 6px; padding: 3px 9px 3px 4px; cursor: pointer; }
@@ -247,6 +250,8 @@ const T = {
         },
         inb: b => ` in ${b}`, at: l => ` at ${l}`, after: b => `, after ${b} is defeated`, lockedBy: k => `, behind a door locked with ${k}`,
         also: 'also',
+        imp: ['Useless elsewhere', 'Minor', 'Useful', 'Important', 'Very important', 'Essential'],
+        impTitle: (r, n) => `Usefulness for getting other things: #${r} of ${n} (counts what needs it, and how useful those are in turn)`,
         unlocks: n => `Unlocks ${n}`, unlocksNone: 'Nothing else needs this.', showmore: n => `Show all ${n}`,
         implied: 'Done in the world', impliedNote: 'Your character never had it, but something you have needs it, so someone in your group made it happen.',
         foot: 'Every link is a requirement read from the game files: recipe ingredients, crafting station level, tool tier, boss offering, locked door key, or the biome an item is found in. Biomes follow the game\'s boss order. Creatures count as killed when you have picked up their loot.' },
@@ -283,6 +288,8 @@ const T = {
         },
         inb: b => `, ${b}`, at: l => ` (${l})`, after: b => `, après avoir vaincu ${b}`, lockedBy: k => `, derrière une porte fermée par ${k}`,
         also: 'aussi',
+        imp: ['Inutile ailleurs', 'Mineur', 'Utile', 'Important', 'Très important', 'Essentiel'],
+        impTitle: (r, n) => `Utilité pour obtenir autre chose : n° ${r} sur ${n} (compte ce qui en a besoin, et l'utilité de ces choses à leur tour)`,
         unlocks: n => `Débloque ${n}`, unlocksNone: 'Rien d\'autre n\'en a besoin.', showmore: n => `Voir les ${n}`,
         implied: 'Fait dans le monde', impliedNote: 'Ton personnage ne l\'a jamais eu, mais quelque chose que tu as en dépend : quelqu\'un de ton groupe l\'a fait.',
         foot: 'Chaque lien est une condition lue dans les fichiers du jeu : ingrédients, niveau d\'atelier, niveau d\'outil, offrande de boss, clé de porte, ou biome où l\'objet se trouve. Les biomes suivent l\'ordre des boss. Une créature compte comme tuée quand tu as ramassé son butin.' },
@@ -449,7 +456,7 @@ function show(k) {
   d.className = 'detail ' + p.st;
   const kind = t().kinds[n.k] || n.k;
   d.innerHTML = `<div class="big">${iconHTML(n.ic, n.k, nm(n.id))}</div><div style="min-width:0">
-    <h3></h3><div class="meta"><span class="pill ${p.st}">${n.im ? t().implied : t()[p.st]}</span><span class="pill">${kind}</span></div>
+    <h3></h3><div class="meta"><span class="pill ${p.st}">${n.im ? t().implied : t()[p.st]}</span><span class="pill">${kind}</span>${info.imp ? `<span class="pill imp i${info.imp[0]}" title="${t().impTitle(info.imp[1], info.imp[2])}">${'◆'.repeat(info.imp[0])}${'◇'.repeat(5 - info.imp[0])} ${t().imp[info.imp[0]]}</span>` : ''}</div>
     <p class="desc" hidden></p><div class="ways"></div><div class="ways unl"></div><div class="note"></div></div>`;
   const ub = d.querySelector('.unl'), U = info.u || [];
   const uh = document.createElement('h4'); uh.textContent = U.length ? t().unlocks(U.length) : t().unlocksNone; ub.appendChild(uh);
