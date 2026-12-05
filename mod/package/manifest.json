@@ -1,6 +1,6 @@
 {
   "name": "UnlockTree",
-  "version_number": "0.4.0",
+  "version_number": "0.4.1",
   "website_url": "https://github.com/OkoThings/UnlockTree",
   "description": "Minecraft-style advancement tree for Valheim, built from the game's real requirements: recipes, stations, tool tiers, drops, bosses and biomes. Undiscovered steps stay hidden as \"?\".",
   "dependencies": [

@@ -1,3 +1,7 @@
+## 0.4.1
+
+- The mouse wheel zooms (no Ctrl needed); drag to move around the tree.
+
 ## 0.4.0
 
 - Importance: every step shows how useful it is for getting other things (PageRank style: what needs it, and how

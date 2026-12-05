@@ -187,7 +187,7 @@ namespace UnlockTree
             _content = Rect("content", view); _content.anchorMin = _content.anchorMax = _content.pivot = new Vector2(0, 1);
             var sr = _scroll = view.gameObject.AddComponent<ScrollRect>(); sr.content = _content; sr.viewport = view;
             _content.localScale = Vector3.one * _zoom;
-            sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 40; sr.inertia = false;
+            sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 0;   // the wheel zooms (Zoom); drag to pan sr.inertia = false;
 
             _detail = Place(Rect("detail", win), new Vector2(1, 0), new Vector2(1, 1), new Vector2(-Side - 24, 44), new Vector2(-24, -106));
             Img(_detail, new Color(0, 0, 0, .35f));
@@ -526,16 +526,14 @@ namespace UnlockTree
             if (_history.Count > 50) _history.RemoveAt(0);
             UpdateBack();
         }
-        // ---------- zoom: Ctrl + mouse wheel, around the point under the mouse ----------
+        // ---------- zoom: mouse wheel (drag to pan), around the point under the mouse ----------
         static ScrollRect _scroll; static float _zoom = 1;
         const float ZoomMin = .2f, ZoomMax = 1.5f;
         public static void Zoom()
         {
             if (!_scroll || !_viewport) return;
-            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-            _scroll.scrollSensitivity = ctrl ? 0 : 40;   // Ctrl + wheel zooms instead of scrolling
             float wheel = Input.mouseScrollDelta.y;
-            if (!ctrl || wheel == 0) return;
+            if (wheel == 0) return;
             if (!RectTransformUtility.RectangleContainsScreenPoint(_viewport, Input.mousePosition, null)) return;
             float z = Mathf.Clamp(_zoom * Mathf.Pow(1.12f, wheel), ZoomMin, ZoomMax);
             if (Mathf.Approximately(z, _zoom)) return;

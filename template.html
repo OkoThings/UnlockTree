@@ -294,8 +294,8 @@ const T = {
         implied: 'Fait dans le monde', impliedNote: 'Ton personnage ne l\'a jamais eu, mais quelque chose que tu as en dépend : quelqu\'un de ton groupe l\'a fait.',
         foot: 'Chaque lien est une condition lue dans les fichiers du jeu : ingrédients, niveau d\'atelier, niveau d\'outil, offrande de boss, clé de porte, ou biome où l\'objet se trouve. Les biomes suivent l\'ordre des boss. Une créature compte comme tuée quand tu as ramassé son butin.' },
 };
-let lang = 'en';
-try { lang = localStorage.getItem('okosaga-lang') || (navigator.language || '').startsWith('fr') && 'fr' || 'en'; } catch (e) {}
+let lang = 'fr';   // French by default; the FR/EN button switches and is remembered
+try { lang = localStorage.getItem('okosaga-lang') || 'fr'; } catch (e) {}
 const t = () => T[lang];
 const nm = id => { const n = DATA.names[id]; return n ? (lang === 'fr' ? n[1] : n[0]) : id; };
 const N = id => id ? nm(id) : '';
