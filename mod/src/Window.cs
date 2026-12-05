@@ -353,7 +353,8 @@ namespace UnlockTree
                          "Disposer (dev) : tout est affiché ; glisse les éléments. Enregistré dans BepInEx/config/unlocktree.layout.json, intégré par deploy.sh.")
                 : Text.L($"{avail} available on this page · {_view.Done}/{_view.Total} done · tree {(_tree.Source == "live" ? "built from the game" : "shipped")}",
                          $"{avail} disponibles sur cette page · {_view.Done}/{_view.Total} faits · arbre {(_tree.Source == "live" ? "lu dans le jeu" : "intégré")}");
-            if (_selected == null || !_view.Shown.ContainsKey(_selected))
+            // a step folded into a group isn't on the page itself: its group's popup holds it (BuildView opened it)
+            if (_selected == null || !(_view.Shown.ContainsKey(_selected) || _view.GroupOf.ContainsKey(_selected)))
                 _selected = _view.Shown.Keys.Where(id => !IsGroup(id) && _prog.Of(id) == State.Available).OrderBy(id => _tree.Nodes[id].Depth).FirstOrDefault()
                             ?? _view.Roots.FirstOrDefault();
             Draw(!Arranging);
@@ -392,7 +393,8 @@ namespace UnlockTree
                 if (!boxed.Contains(kv.Key) && _pos.TryGetValue(kv.Key, out var c) && _pos.TryGetValue(kv.Value, out var p)) Edge(edges, At(p), At(c), St(kv.Key));
             foreach (var kv in _pos) NodeWidget(kv.Key, At(kv.Value));
             if (_popup != null && _pos.TryGetValue(_popup, out var gp)) Popup(_popup, At(gp));
-            if (scrollToFrontier && _selected != null && _pos.TryGetValue(_selected, out var sp))
+            var target = _selected != null && _view.GroupOf.TryGetValue(_selected, out var sg) ? sg : _selected;   // a member: scroll to its group
+            if (scrollToFrontier && target != null && _pos.TryGetValue(target, out var sp))
             {
                 // bring the selected (first available) node into view, a little left of centre
                 var at = At(sp) * _zoom; var vs = _viewport.rect.size; var cs = _content.sizeDelta * _zoom;

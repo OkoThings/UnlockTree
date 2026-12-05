@@ -1,3 +1,8 @@
+## 0.4.2
+
+- Search: picking a step that sits inside a group now selects it (its group opens, the view scrolls to it)
+  instead of selecting another step.
+
 ## 0.4.1
 
 - The mouse wheel zooms (no Ctrl needed); drag to move around the tree.
