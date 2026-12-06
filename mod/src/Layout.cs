@@ -6,147 +6,8 @@ using Newtonsoft.Json;
 
 namespace UnlockTree
 {
-    public enum Look { Shown, Unknown }
-
-    /// Theme pages, like Minecraft's advancement tabs. A node can belong to several themes
-    /// (a sword is both crafting and combat). Biomes belong to every theme: they are the spine of each tree.
-    public static class Themes
-    {
-        public const string Everything = "all";   // the page with every step; every node belongs to it
-        public static readonly (string key, string en, string fr)[] All = {
-            (Everything, "All", "Tout"), ("explore", "Exploration", "Exploration"), ("craft", "Crafting", "Artisanat"), ("build", "Building", "Construction"),
-            ("combat", "Combat", "Combat"), ("food", "Food & farming", "Cuisine & culture") };
-
-        static readonly HashSet<int> Weapons = new HashSet<int> { 3, 4, 14, 20, 22, 5 };       // one/two-handed, bow, torch?, shield
-        static readonly HashSet<int> Armour = new HashSet<int> { 6, 7, 11, 17, 18 };
-        static readonly HashSet<int> Ammo = new HashSet<int> { 9, 23 };
-        static readonly HashSet<string> Gather = new HashSet<string> { "pick", "mine", "chop", "break", "loot", "fish", "drop", "spawn", "roam", "buy" };
-        static readonly HashSet<string> FoodStations = new HashSet<string> { "piece_cauldron", "piece_cookingstation", "piece_cookingstation_iron",
-            "piece_oven", "fermenter", "piece_preptable", "piece_MeadCauldron" };
-
-        static bool Vehicle(string id)
-        {
-            var g = ZNetScene.instance ? ZNetScene.instance.GetPrefab(id) : null;
-            return g && (g.GetComponent<Ship>() || g.GetComponent<Vagon>() || g.GetComponent<TeleportWorld>());
-        }
-
-        public static HashSet<string> Of(Tree t, Node n)
-        {
-            var s = new HashSet<string> { Everything };
-            var hows = n.Options.SelectMany(o => o.How).Select(h => (string)h["t"]).ToList();
-            var bestHow = n.Best?.How.Select(h => (string)h["t"]).FirstOrDefault();
-            switch (n.Kind)
-            {
-                case "biome": foreach (var th in All) s.Add(th.key); break;
-                case "gate": s.Add("explore"); s.Add("combat"); break;
-                case "mob": case "boss": s.Add("combat"); if (n.Kind == "boss") s.Add("explore"); break;
-                case "piece": case "station": case "level": s.Add("build");
-                    if (n.Kind != "piece") s.Add("craft");
-                    if (FoodStations.Contains(n.Station ?? n.Id)) s.Add("food");
-                    // feasts are set down with the serving tray: building pieces, but food too
-                    if (n.Options.Any(o => o.How.Any(h => (string)h["tool"] == "Feaster"))) s.Add("food");
-                    if (Vehicle(n.Id)) s.Add("explore");
-                    break;
-                case "tool": s.Add("craft"); s.Add("explore"); break;
-                case "item":
-                    var it = n.ItemType;
-                    bool crafted = hows.Contains("craft") || hows.Contains("convert");
-                    if (Weapons.Contains(it) || Armour.Contains(it) || Ammo.Contains(it)) { s.Add("combat"); if (crafted) s.Add("craft"); }
-                    else if (it == 2) s.Add("food");                                   // consumables: food, meads, potions
-                    else if (it == 13) s.Add("combat");                                // trophies
-                    else if (it == 19 || it == 15) { s.Add("craft"); s.Add("explore"); }  // tools, utility
-                    else
-                    {
-                        if (bestHow != null && Gather.Contains(bestHow) || !crafted) s.Add("explore");
-                        if (crafted) s.Add("craft");
-                    }
-                    if (hows.Contains("grow") || n.Options.Any(o => o.Req.Any(r => FoodStations.Contains(r)))) s.Add("food");
-                    break;
-                default: s.Add("explore"); break;
-            }
-            return s;
-        }
-    }
-
-    /// One theme's tree: every node of the page, done and available ones shown, the rest as "?" that turn
-    /// into the real thing as the player progresses.
-    public class View
-    {
-        public string Theme;
-        public Dictionary<string, Look> Shown = new Dictionary<string, Look>();
-        public Dictionary<string, string> Parent = new Dictionary<string, string>();       // theme parent (drawn edge)
-        public Dictionary<string, List<string>> Kids = new Dictionary<string, List<string>>();
-        public List<string> Roots = new List<string>();
-        public int Done, Total;
-        // groups: "group:<parent>|<sort>" -> its members; a closed group hides them, an open one hangs them off its tile
-        public Dictionary<string, List<string>> Groups = new Dictionary<string, List<string>>();
-        public Dictionary<string, string> GroupKey = new Dictionary<string, string>();
-        public Dictionary<string, string> GroupOf = new Dictionary<string, string>();
-
-        public static View Build(Tree t, Progress p, string theme, Dictionary<string, HashSet<string>> themes, ICollection<string> open = null)
-        {
-            var v = new View { Theme = theme };
-            bool In(string id) => themes.TryGetValue(id, out var s) && s.Contains(theme);
-            // theme parent: nearest ancestor (through the real requirement tree) that is in this theme
-            string Tp(Node n)
-            {
-                var seen = new HashSet<string>();
-                for (var a = t.Get(n.Parent); a != null && seen.Add(a.Id); a = t.Get(a.Parent))
-                    if (In(a.Id)) return a.Id;
-                return null;
-            }
-            var members = t.Nodes.Values.Where(n => n.Reachable && In(n.Id)).ToList();
-            var tp = members.ToDictionary(n => n.Id, Tp);
-            v.Total = members.Count; v.Done = members.Count(n => p.IsDone(n.Id));
-            // the whole tree is always drawn (its shape is laid out by hand); what isn't discovered yet is a "?"
-            foreach (var n in members) v.Shown[n.Id] = p.Of(n.Id) == State.Locked ? Look.Unknown : Look.Shown;
-            foreach (var id in v.Shown.Keys)
-            {
-                var pa = tp[id];
-                if (pa != null && v.Shown.ContainsKey(pa))
-                {
-                    v.Parent[id] = pa;
-                    if (!v.Kids.TryGetValue(pa, out var l)) v.Kids[pa] = l = new List<string>();
-                    l.Add(id);
-                }
-                else v.Roots.Add(id);
-            }
-            // children: by depth, biomes last so the biome spine runs along the bottom of each branch
-            int Key(string id) => t.Nodes[id].Kind == "biome" ? 1 : 0;
-            foreach (var l in v.Kids.Values)
-                l.Sort((a, b) =>
-                {
-                    int k = Key(a).CompareTo(Key(b)); if (k != 0) return k;
-                    int d = t.Nodes[a].Depth.CompareTo(t.Nodes[b].Depth); return d != 0 ? d : string.CompareOrdinal(a, b);
-                });
-            // Ocean always on top, then the other root biomes, then anything else
-            v.Roots = v.Roots.OrderBy(r => r == "biome:Ocean" ? 0 : 1).ThenBy(r => t.Nodes[r].Kind == "biome" ? 0 : 1).ThenBy(r => t.Nodes[r].Depth).ToList();
-
-            // leaves of the same sort under the same parent become one tile
-            void Group(string pa, List<string> kids)
-            {
-                var leaves = kids.Where(k => !v.Kids.ContainsKey(k)).ToList();
-                foreach (var g in leaves.GroupBy(k => UnlockTree.Groups.Key(t.Nodes[k])).Where(g => g.Key != null && g.Count() >= UnlockTree.Groups.Min).ToList())
-                {
-                    var ms = g.ToList(); var gid = "group:" + (pa ?? "") + "|" + g.Key;
-                    v.Groups[gid] = ms; v.GroupKey[gid] = g.Key;
-                    int at = kids.IndexOf(ms[0]);
-                    kids.RemoveAll(x => ms.Contains(x)); kids.Insert(Math.Min(at, kids.Count), gid);
-                    v.Shown[gid] = ms.Any(m => v.Shown[m] == Look.Shown) ? Look.Shown : Look.Unknown;
-                    if (pa != null) v.Parent[gid] = pa;
-                    foreach (var m in ms) v.GroupOf[m] = gid;
-                    if (open != null && open.Contains(gid)) { v.Kids[gid] = ms; foreach (var m in ms) v.Parent[m] = gid; }
-                    else foreach (var m in ms) { v.Shown.Remove(m); v.Parent.Remove(m); }
-                }
-            }
-            foreach (var pa in v.Kids.Keys.ToList()) Group(pa, v.Kids[pa]);
-            Group(null, v.Roots);
-            return v;
-        }
-    }
-
-    /// Left-to-right tidy tree: column = depth in the theme tree, a parent sits level with the middle of
-    /// its children. Positions dragged by hand (per theme) win; auto-placed nodes step aside from them.
+    /// Places a page: a compact left-to-right tree along the biome/boss spine (see Place), plus the offsets dragged
+    /// by hand in dev mode (per theme, saved to unlocktree.layout.json).
     public static class Layout
     {
         public const float CW = 112, CH = 104;
@@ -250,9 +111,7 @@ namespace UnlockTree
                 int top = main == null ? 0 : 1;
                 if (leaves.Count > 0)
                 {
-                    // as few rows as rows of up to 5 allow (max 3), then balanced: 6 -> 3+3, 7 -> 4+3, 11 -> 4+4+3;
-                    // beyond 15 items, 3 longer rows
-                    int n = leaves.Count, rows = Math.Min(3, (n + 4) / 5), cols = (n + rows - 1) / rows;
+                    int n = leaves.Count; var (rows, cols) = Grid.Leaves(n);
                     var blk = new Block { From = id, C = 1, R = top, Cols = cols, Rows = rows };
                     for (int i = 0; i < n; i++) { sh.Add(leaves[i], 1 + i % cols, top + i / cols); blk.Ids.Add(leaves[i]); }
                     if (n > 1) sh.Blocks.Add(blk);

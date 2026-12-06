@@ -1,8 +1,8 @@
-# Unlock Tree — OkoSaga in-game mod (OkoThings-UnlockTree) (BepInEx, Valheim l-1.0.21, r2modman profile "Narnia")
+# Unlock Tree — Valheim mod (OkoThings-UnlockTree) (BepInEx, Valheim l-1.0.21, r2modman profile "Narnia")
 
 Goal: a Minecraft-style advancement window inside Valheim that shows only what's next:
 available nodes, the done step each comes from, and one locked step ahead as silhouettes.
-The tree is built live from the running game; the extracted tree (graph.py) ships inside the
+The tree is built live from the running game; the extracted tree (tools/graph.py) ships inside the
 mod as a fallback. Nodes can be dragged by hand in an edit mode; positions saved per node id.
 
 Legend: [x] done · [~] written, builds, not yet tested in game · [ ] open
@@ -57,7 +57,7 @@ Legend: [x] done · [~] written, builds, not yet tested in game · [ ] open
 - [ ] Arrange the five pages (DevMode) — layout currently only a few moves
 - [x] README screenshots (user, 2026-11-22; docs/screenshot.png, shown on Thunderstore via raw GitHub URL)
 - [x] Install from r2modman tested (user, 2026-11-23)
-- [x] Published 0.1.0 (user, web) and 0.1.1 (`mod/publish.sh`, tcli local tool, token in ~/.config/thunderstore-token)
+- [x] Published 0.1.0 (user, Thunderstore site) and 0.1.1 (`mod/publish.sh`, tcli local tool, token in ~/.config/thunderstore-token)
 
 ## Search (2026-11-22)
 - [x] Search box in the window header: accent/case-insensitive match on the localized name (+ other language, prefab id), across all pages; undiscovered nodes never match; dropdown of up to 10 hits (icon, state, pages); click or Enter jumps to the node; Esc clears, second Esc closes
@@ -68,3 +68,11 @@ Legend: [x] done · [~] written, builds, not yet tested in game · [ ] open
 
 ## Docs
 - [x] Screenshot in English with the search box (user, 2026-11-23)
+
+## Cleanup (2026-12-06)
+- [x] Python tools trimmed to what builds the shipped tree, moved to tools/
+- [x] Window.cs split into partials (Window, .Tree, .Detail, .Search, .Nav) + Style.cs, Icons.cs
+- [x] Layout.cs split into Themes.cs, View.cs, Layout.cs; unused View "open" groups and Look enum removed
+- [x] Group keys cached; jumping to a group no longer redraws the page
+- [x] Tests: mod/tests (xUnit, net8; solver, importance, shared drops, grids), run with mod/test.sh
+- [~] DevMode logs "Live vs shipped tree" differences (only live / only shipped / depth / parent): read it once in game

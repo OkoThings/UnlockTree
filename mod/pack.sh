@@ -7,7 +7,7 @@ PROFILE="${PROFILE:-$HOME/.config/r2modmanPlus-local/Valheim/profiles/Narnia}"
 VERSION=$(python3 -c "import json; print(json.load(open('package/manifest.json'))['version_number'])")
 CODE=$(sed -n 's/.*Version = "\(.*\)";/\1/p' src/Plugin.cs)
 [ "$VERSION" = "$CODE" ] || { echo "version mismatch: manifest $VERSION, Plugin.cs $CODE"; exit 1; }
-(cd .. && uv run -q export_mod.py mod/unlocktree.json)
+(cd ../tools && uv run -q export_mod.py ../mod/unlocktree.json)
 [ -f "$PROFILE/BepInEx/config/unlocktree.layout.json" ] && cp "$PROFILE/BepInEx/config/unlocktree.layout.json" unlocktree.layout.json
 dotnet build -c Release -nologo -v q
 STAGE=$(mktemp -d)

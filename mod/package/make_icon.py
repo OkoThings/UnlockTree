@@ -1,5 +1,5 @@
 """Draw the Thunderstore icon (256x256): a small left-to-right unlock tree, gold done nodes, a "?" ahead.
-usage: uv run python make_icon.py icon.png"""
+usage (from mod/package/): uv run --project ../../tools python make_icon.py icon.png"""
 import sys
 from PIL import Image, ImageDraw, ImageFont
 

@@ -1,8 +1,9 @@
 """Export the requirement graph (graph.py) as the mod's fallback tree.
 
-usage: uv run export_mod.py mod/unlocktree.json
+usage (from tools/): uv run export_mod.py ../mod/unlocktree.json
 Every node keeps all its options (ways to get it) with what the game data says about each one,
-so the mod can solve, filter and explain the tree exactly like the web page.
+so the mod can solve, filter and explain the tree; the live build (LiveBuilder.cs) takes from it what
+only the asset files tell (world locations, boss altars, dungeon chests...).
 """
 import json, os, sys
 import graph

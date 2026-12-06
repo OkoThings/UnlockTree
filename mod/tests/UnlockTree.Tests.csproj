@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the parts of the mod that don't need the game: the tree solver, importance, shared drops, grids.
+       Those source files are compiled in directly (the mod itself targets the game's net472 + Unity).
+       Run with ../test.sh, which exports the shipped tree first. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>UnlockTree.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/Tree.cs;../src/Importance.cs;../src/Drops.cs;../src/Grid.cs" />
+    <EmbeddedResource Include="../unlocktree.json" LogicalName="unlocktree.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.7.1" />
+    <PackageReference Include="xunit" Version="2.4.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+  </ItemGroup>
+</Project>

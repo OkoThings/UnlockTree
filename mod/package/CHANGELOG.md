@@ -1,3 +1,9 @@
+## 0.5.1
+
+- Code cleanup, no change in play: the window code split by concern, leftovers of the old group layout removed.
+- Selecting a group from the details panel no longer redraws the page.
+- DevMode logs where the tree built in game and the shipped one disagree.
+
 ## 0.5.0
 
 - No default key any more: the inventory button opens the tree; set `ToggleKey` (e.g. F7) to get one.

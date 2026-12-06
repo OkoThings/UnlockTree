@@ -14,6 +14,9 @@
     <Managed>$(ValheimDir)/valheim_Data/Managed</Managed>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the tests are their own project (tests/UnlockTree.Tests.csproj) -->
+    <Compile Remove="tests/**" />
+    <None Remove="tests/**" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="unlocktree.json" LogicalName="unlocktree.json" />

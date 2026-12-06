@@ -53,14 +53,9 @@ namespace UnlockTree
                     mobDrops[go.name] = ds;
                     foreach (var d in ds) dropSources[d] = dropSources.TryGetValue(d, out var c) ? c + 1 : 1;
                 }
-            // a drop several creatures give (the Dvergr trophy: Mistlands rogues and mages, Ashlands, the Deep North
-            // prisoner) only proves the easiest of them: owning it says nothing about the Deep North
             var mobDepth = t.Nodes.Values.Where(x => (x.Kind == "mob" || x.Kind == "boss") && x.Reachable && x.Prefab != null)
                             .GroupBy(x => x.Prefab).ToDictionary(g => g.Key, g => g.Min(x => x.Depth));
-            var easiest = new Dictionary<string, int>();
-            foreach (var kv in mobDrops)
-                if (mobDepth.TryGetValue(kv.Key, out var md))
-                    foreach (var d in kv.Value) easiest[d] = easiest.TryGetValue(d, out var e) ? Math.Min(e, md) : md;
+            var easiest = Drops.Easiest(mobDrops, mobDepth);
             string Tok(string prefab) { var g = ObjectDB.instance.GetItemPrefab(prefab); return g ? g.GetComponent<ItemDrop>().m_itemData.m_shared.m_name : null; }
 
             foreach (var n in t.Nodes.Values.Where(x => x.Reachable))
@@ -80,7 +75,7 @@ namespace UnlockTree
                         v = kills.Contains(n.Prefab) || (c && (kills.Contains(c.m_name) || World(c.m_defeatSetGlobalKey)));
                         if (!v && mobDrops.TryGetValue(n.Prefab ?? "", out var ds))
                             v = ds.Any(x => (x.StartsWith("Trophy") || dropSources[x] <= 2)
-                                            && (!easiest.TryGetValue(x, out var ed) || n.Depth <= ed)
+                                            && Drops.Proves(x, n.Depth, easiest)
                                             && (mats.Contains(Tok(x) ?? "-") || trophies.Contains(x)));
                         break;
                     case "gate": v = World(n.Id.Substring(5)); break;

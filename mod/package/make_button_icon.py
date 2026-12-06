@@ -1,5 +1,5 @@
 """Inventory button icon: a flat single-colour unlock-tree glyph (white, tinted in game to the row's gold),
-diamonds cut out like the game's own flat icons. usage: uv run python make_button_icon.py out.png"""
+diamonds cut out like the game's own flat icons. usage (from mod/package/): uv run --project ../../tools python make_button_icon.py out.png"""
 import sys
 from PIL import Image, ImageDraw
 

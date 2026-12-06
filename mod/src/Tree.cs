@@ -53,7 +53,7 @@ namespace UnlockTree
             return n;
         }
 
-        // ---- shipped tree (graph.py export) ----
+        // ---- shipped tree (tools/export_mod.py) ----
         public static Tree LoadShipped()
         {
             using (var s = typeof(Tree).Assembly.GetManifestResourceStream("unlocktree.json"))

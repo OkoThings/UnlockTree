@@ -8,8 +8,9 @@ hidden as **?** until you get close to them.
 
 - **Mod**: [OkoThings/UnlockTree on Thunderstore](https://thunderstore.io/c/valheim/p/OkoThings/UnlockTree/).
   Install it with r2modman / Thunderstore Mod Manager, then open it with the inventory button (or a key set in `ToggleKey`).
-- **This repository** holds the mod's source (`mod/`) and **OkoSaga**, the Python tools that read the
-  game's own data and build the requirement graph the mod ships as a fallback.
+- **This repository** holds the mod's source (`mod/`) and the Python tools (`tools/`) that read the game's
+  asset files and build the requirement tree the mod ships: its fallback, and the source of what only the
+  asset files tell (world locations, boss altars, dungeon chests).
 
 ## Features
 
@@ -29,14 +30,16 @@ hidden as **?** until you get close to them.
 | Path | What it is |
 |---|---|
 | `mod/` | The BepInEx mod (C#, net472, depends on Jötunn) |
-| `mod/src/LiveBuilder.cs` | Builds the tree at runtime from ObjectDB, ZNetScene, ZoneSystem… |
-| `mod/src/Window.cs` | The window: pages, tree drawing, details panel, search |
+| `mod/src/Tree.cs`, `LiveBuilder.cs`, `Provider.cs` | The tree: shipped one, built live from the game, which one is used |
+| `mod/src/Progress.cs`, `Importance.cs` | What the player has done; how useful each step is |
+| `mod/src/Themes.cs`, `View.cs`, `Groups.cs`, `Layout.cs` | Pages: what's on each, group tiles, placement |
+| `mod/src/Window*.cs`, `Style.cs`, `Icons.cs`, `Text.cs` | The window: tree drawing, details panel, search, navigation |
 | `mod/package/` | Thunderstore manifest, README, changelog, icon |
-| `extract.py`, `extract_locations.py`, `icons.py` | Read the game install (UnityPy) into JSON + icons |
-| `graph.py` | Turns the extracted data into the requirement graph |
-| `export_mod.py` | Exports that graph as the mod's embedded fallback tree |
-| `build.py`, `template.html`, `fch.py` | Standalone HTML tree page from a character save (`.fch`) |
-| `tasks/mod.md` | Roadmap |
+| `tools/extract.py`, `tools/extract_locations.py` | Read the game install (UnityPy) into JSON |
+| `tools/graph.py` | Turns the extracted data into the requirement graph |
+| `tools/export_mod.py` | Exports that graph as the tree embedded in the mod |
+| `mod/tests/` | xUnit tests (net8) for the parts that don't need the game |
+| `tasks/` | Roadmap |
 
 Extracted game data and icons are not in the repository (they're the game's assets). Regenerate them from
 your own install.
@@ -49,15 +52,22 @@ BepInExPack_Valheim and Jötunn (the build references the game's and the profile
 ```sh
 # 1. game data (once per game update)
 G=~/.local/share/Steam/steamapps/common/Valheim
+cd tools
 uv run extract.py "$G" gamedata.json            # also writes gamedata_loc.json
 uv run extract_locations.py "$G" locations.json
-uv run icons.py "$G" icons                      # only for the HTML page
+cd ..
 
 # 2. the mod
 cd mod
-./deploy.sh        # build + install into the profile (BepInEx/plugins)
+./deploy.sh        # export the tree (tools/export_mod.py), build + install into the profile (BepInEx/plugins)
 ./deploy.sh dev    # or: hot-reload install (BepInEx/scripts, reload with F6 via BepInEx ScriptEngine)
 ./pack.sh          # Thunderstore zip in mod/dist/
+```
+
+Tests (no game needed: the tree solver, importance, shared drops, grid sizes, on the shipped tree):
+
+```sh
+mod/test.sh        # exports the tree, then dotnet test mod/tests
 ```
 
 The profile defaults to r2modman's `Narnia` profile; set `PROFILE=/path/to/profile` to use another one.
@@ -66,7 +76,8 @@ The profile defaults to r2modman's `Narnia` profile; set `PROFILE=/path/to/profi
 
 `BepInEx/config/okothings.unlocktree.cfg`: `ToggleKey` (none by default), `InventoryButtonOffset`, and `Dev.DevMode`,
 which adds an **Arrange** tool to lay out the pages by hand (saved to `unlocktree.layout.json`, shipped
-inside the mod by `deploy.sh` / `pack.sh`).
+inside the mod by `deploy.sh` / `pack.sh`), logs the time of each full redraw, and logs where the live tree
+and the shipped one disagree (`Live vs shipped tree` in the BepInEx log).
 
 ## License
 

@@ -223,23 +223,6 @@ wheels = [
 ]
 
 [[package]]
-name = "okosaga"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "pillow" },
-    { name = "typetreegeneratorapi" },
-    { name = "unitypy" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pillow", specifier = ">=13.0.0" },
-    { name = "typetreegeneratorapi", specifier = ">=0.0.10" },
-    { name = "unitypy", specifier = ">=1.25.4" },
-]
-
-[[package]]
 name = "pillow"
 version = "13.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -426,4 +409,21 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a5/fa/0f9a29f6cfcb982b842a7d1cc18be85c0eac6abd859d4a3278439648ee16/unitypy-1.25.4-cp314-cp314t-win32.whl", hash = "sha256:0bac3531a0f20c0803c9f5628a0da67fb45adcc2627494044fd26f6c8ac4eb75", size = 436475, upload-time = "2026-10-03T10:05:09.189Z" },
     { url = "https://files.pythonhosted.org/packages/56/62/16db23462ef2aef183c4829b1a906ab0ebacd5cec30b3bed2e283c4376cf/unitypy-1.25.4-cp314-cp314t-win_amd64.whl", hash = "sha256:8971915ed1f8c497a5287bc8c1eb956ce0d59365f335806189e38da3f8ce4c58", size = 440343, upload-time = "2026-10-03T10:05:10.566Z" },
     { url = "https://files.pythonhosted.org/packages/52/39/5f1fa1690d464e9e52610b2c56b3ccf776514bc17d5de74420bcebb5748b/unitypy-1.25.4-cp314-cp314t-win_arm64.whl", hash = "sha256:d36169296acba9916bcbe6404651adc218db67c5c08794531f17e1bd6a91ddaa", size = 442538, upload-time = "2026-10-03T10:05:11.868Z" },
+]
+
+[[package]]
+name = "unlocktree-tools"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "pillow" },
+    { name = "typetreegeneratorapi" },
+    { name = "unitypy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pillow", specifier = ">=13.0.0" },
+    { name = "typetreegeneratorapi", specifier = ">=0.0.10" },
+    { name = "unitypy", specifier = ">=1.25.4" },
 ]

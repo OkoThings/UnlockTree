@@ -8,7 +8,7 @@ using UnityEngine;
 namespace UnlockTree
 {
     /// Builds the requirement tree from the running game (ObjectDB, ZNetScene, ZoneSystem), following the
-    /// same rules as graph.py. Sources that live inside world locations (boss altars, dungeon chests, locked
+    /// same rules as tools/graph.py. Sources that live inside world locations (boss altars, dungeon chests, locked
     /// doors) are not loaded in memory, so those options are taken from the shipped tree.
     public static class LiveBuilder
     {

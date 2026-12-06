@@ -30,7 +30,6 @@ Legend: [x] done · [~] written, builds, not yet tested in game · [ ] open
 ## 3. Ship
 - [~] Deploy dev, test in game (user): group badge crash fixed (Image + text on one GameObject)
 - [x] 0.3.0 committed, pushed, published on Thunderstore (2026-12-03)
-- [x] Web page (okosaga.html) regenerated
 
 ## Still missing (the game files say nothing more)
 - Fallen Warrior: no spawner, location or event places it -> Frostfire / Thunderblood essences and the

@@ -115,5 +115,11 @@ namespace UnlockTree
             }
             return a;
         }
+
+        // the importance tier (Importance.Compute) in words
+        static readonly string[] ImpEn = { "Useless elsewhere", "Minor", "Useful", "Important", "Very important", "Essential" };
+        static readonly string[] ImpFr = { "Inutile ailleurs", "Mineur", "Utile", "Important", "Très important", "Essentiel" };
+        public static string Importance(Node n) =>
+            L(ImpEn[n.ImpTier], ImpFr[n.ImpTier]) + (n.ImpTier > 0 ? $" ({n.ImpTier}/5)" : "");   // plain text: the game font may lack ◆
     }
 }

@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace UnlockTree
 {
-    /// How useful a step is for getting *other* things, PageRank style (same as graph.importance): a step passes
+    /// How useful a step is for getting *other* things, PageRank style: a step passes
     /// its weight on to what it needs, split between its ways of getting it (OR), then between that way's
     /// requirements (AND). Things many steps need, or that a few very useful steps need, rank high.
     public static class Importance
@@ -41,10 +41,5 @@ namespace UnlockTree
             }
             t.ImpTotal = order.Count;
         }
-
-        static readonly string[] En = { "Useless elsewhere", "Minor", "Useful", "Important", "Very important", "Essential" };
-        static readonly string[] Fr = { "Inutile ailleurs", "Mineur", "Utile", "Important", "Très important", "Essentiel" };
-        public static string Label(Node n) =>
-            Text.L(En[n.ImpTier], Fr[n.ImpTier]) + (n.ImpTier > 0 ? $" ({n.ImpTier}/5)" : "");   // plain text: the game font may lack ◆
     }
 }

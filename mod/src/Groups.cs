@@ -5,8 +5,8 @@ using UnityEngine;
 namespace UnlockTree
 {
     /// Steps of the same sort that hang off the same parent (the walls you can build once you have wood, the
-    /// armour pieces a forge level unlocks) are drawn as one tile. Clicking the tile opens it: its members then
-    /// hang off it like any other children.
+    /// armour pieces a forge level unlocks) are drawn as one tile. Clicking the tile opens a panel with its members
+    /// floating over the page (Window.Tree.cs, Popup).
     public static class Groups
     {
         public const int Min = 3;
@@ -25,7 +25,9 @@ namespace UnlockTree
             ["mob"] = ("Creatures", "Créatures"), ["piece"] = ("Building", "Construction") };
 
         /// The sort of a step, for grouping; null = never grouped (biomes, bosses, stations, tools tiers...).
-        public static string Key(Node n)
+        public static string Key(Node n) => KeyCache.TryGetValue(n.Id, out var k) ? k : KeyCache[n.Id] = ComputeKey(n);
+        static readonly Dictionary<string, string> KeyCache = new Dictionary<string, string>();   // prefabs don't change in a session
+        static string ComputeKey(Node n)
         {
             switch (n.Kind)
             {
@@ -44,10 +46,10 @@ namespace UnlockTree
 
         // Piece.PieceCategory -> the game's own tab label. Fixed on purpose: reading the labels off the piece tables
         // mixed menus up (the Deep North pieces, category 5, have no tab of their own, so a feast table's
-        // "Feasts" got picked for them).
+        // "Feasts" got picked for them; Key now files them under 2, building).
         static readonly Dictionary<int, string> CatToken = new Dictionary<int, string> {
             [0] = "$hud_misc", [1] = "$hud_crafting", [2] = "$hud_building", [3] = "$hud_building2", [4] = "$hud_furniture",
-            [5] = "$hud_building", [6] = "$hud_feasts", [7] = "$hud_food", [8] = "$hud_meads" };
+            [6] = "$hud_feasts", [7] = "$hud_food", [8] = "$hud_meads" };
         static string CategoryName(int cat)
         {
             if (CatToken.TryGetValue(cat, out var tok) && Localization.instance != null)
