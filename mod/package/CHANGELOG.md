@@ -1,3 +1,15 @@
+## 0.5.0
+
+- No default key any more: the inventory button opens the tree; set `ToggleKey` (e.g. F7) to get one.
+- Clicking a step is instant (it no longer redraws the whole page).
+- A trophy or loot several creatures give only proves the easiest of them: owning the Dvergr trophy no longer
+  marks the Deep North prisoner (and the Bloodgold key behind it) as done.
+- Wires and frames keep at least ~1.5 pixels when zoomed out: no more shimmering while panning.
+- Group panels are 5 columns wide at most.
+- Switching tabs keeps you in the same part of the game (same biome, nearest step) instead of going back to the start.
+- A click anywhere on the tree outside an open group closes it.
+- Feasts are on the Food & farming tab too.
+
 ## 0.4.2
 
 - Search: picking a step that sits inside a group now selects it (its group opens, the view scrolls to it)

@@ -68,6 +68,10 @@ namespace UnlockTree
         static Dictionary<string, (float c, float r)> _pos;
         public static bool Arranging;
         static string _popup;   // the open group: its members float above the tree, the layout doesn't move
+        // what a click changes without redrawing the whole page (a full Draw rebuilds hundreds of tiles: ~300 ms)
+        static readonly Dictionary<string, RectTransform> _widgets = new Dictionary<string, RectTransform>();
+        static readonly Dictionary<string, TMP_Text> _marks = new Dictionary<string, TMP_Text>();
+        static GameObject _selMark, _popupGo;
 
         // ---------- groups ----------
         static bool IsGroup(string id) => _view != null && id != null && _view.Groups.ContainsKey(id);
@@ -91,10 +95,31 @@ namespace UnlockTree
         }
         static void ToggleGroup(string id)
         {
+            var was = _popup;
             _popup = _popup == id ? null : id;
             if (id != _selected) Remember();
             _selected = id;
-            BuildView(); Draw(); ShowDetail(id);
+            ClosePopup(was);
+            if (_popup != null && _pos.TryGetValue(_popup, out var gp)) Popup(_popup, At(gp));
+            if (_popup != null && _marks.TryGetValue(_popup, out var m) && m) m.text = "−";
+            MarkSelected(); ShowDetail(id);
+        }
+
+        static void ClosePopup(string gid)
+        {
+            if (_popupGo) Object.Destroy(_popupGo);
+            _popupGo = null;
+            if (gid != null && _marks.TryGetValue(gid, out var m) && m) m.text = "+";
+        }
+        // the white highlight over the selected tile, wherever that tile is (tree or open group)
+        static void MarkSelected()
+        {
+            if (_selMark) Object.Destroy(_selMark);
+            _selMark = null;
+            if (_selected == null || !_widgets.TryGetValue(_selected, out var r) || !r) return;
+            var sel = Place(Rect("sel", r), Vector2.zero, Vector2.one, new Vector2(-4, -4), new Vector2(4, 4));
+            Img(sel, new Color(1, 1, 1, .18f)).raycastTarget = false;
+            _selMark = sel.gameObject;
         }
 
         // ---------- construction ----------
@@ -240,7 +265,7 @@ namespace UnlockTree
         public static bool WasTyping;
         public static bool ConsumeEscape()
         {
-            if (_popup != null && (_search == null || string.IsNullOrEmpty(_search.text))) { _popup = null; Draw(); return true; }
+            if (_popup != null && (_search == null || string.IsNullOrEmpty(_search.text))) { ClosePopup(_popup); _popup = null; return true; }
             if (!_search || (string.IsNullOrEmpty(_search.text) && !_search.isFocused && !WasTyping)) return false;
             ClearSearch();
             return true;
@@ -355,10 +380,31 @@ namespace UnlockTree
                          $"{avail} disponibles sur cette page · {_view.Done}/{_view.Total} faits · arbre {(_tree.Source == "live" ? "lu dans le jeu" : "intégré")}");
             // a step folded into a group isn't on the page itself: its group's popup holds it (BuildView opened it)
             if (_selected == null || !(_view.Shown.ContainsKey(_selected) || _view.GroupOf.ContainsKey(_selected)))
-                _selected = _view.Shown.Keys.Where(id => !IsGroup(id) && _prog.Of(id) == State.Available).OrderBy(id => _tree.Nodes[id].Depth).FirstOrDefault()
+                _selected = Nearest(_selected)
+                            ?? _view.Shown.Keys.Where(id => !IsGroup(id) && _prog.Of(id) == State.Available).OrderBy(id => _tree.Nodes[id].Depth).FirstOrDefault()
                             ?? _view.Roots.FirstOrDefault();
             Draw(!Arranging);
             ShowDetail(_selected);
+        }
+
+        // The step of this page closest to `from` (the selection on the page we come from): same biome, discovered,
+        // nearest in depth; so switching tabs keeps you in the same part of the game instead of going back to Meadows.
+        static string Nearest(string from)
+        {
+            var f = from == null ? null : _tree.Get(from);
+            if (f == null && from != null && from.StartsWith("group:"))
+            {
+                // a group of the previous page: its parent is in the id ("group:<parent>|<key>")
+                var pa = from.Substring(6).Split('|')[0];
+                f = _tree.Get(pa);
+            }
+            if (f == null || !f.Reachable) return null;
+            var cands = _view.Shown.Keys.Concat(_view.GroupOf.Keys).Where(id => !IsGroup(id) && _tree.Get(id) is Node n && n.Reachable && _prog.Of(id) != State.Locked);
+            return cands.OrderBy(id => _tree.Nodes[id].Era == f.Era ? 0 : 1)
+                        .ThenBy(id => Mathf.Abs(_tree.Nodes[id].Era - f.Era))
+                        .ThenBy(id => _prog.Of(id) == State.Available ? 0 : 1)
+                        .ThenBy(id => Mathf.Abs(_tree.Nodes[id].Depth - f.Depth))
+                        .FirstOrDefault();
         }
 
         // icon centre of a cell: high in the cell so the two-line label underneath has room
@@ -367,7 +413,9 @@ namespace UnlockTree
 
         static void Draw(bool scrollToFrontier = false)
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             for (int i = _content.childCount - 1; i >= 0; i--) Object.Destroy(_content.GetChild(i).gameObject);
+            _widgets.Clear(); _marks.Clear(); _segs.Clear(); _fills.Clear(); _selMark = _popupGo = null;
             _pos = Layout.Place(_view, _tree);
             float maxC = _pos.Values.Select(p => p.c).DefaultIfEmpty(0).Max(), maxR = _pos.Values.Select(p => p.r).DefaultIfEmpty(0).Max();
             _content.sizeDelta = new Vector2((maxC + 1) * Layout.CW + 20, (maxR + 1) * Layout.CH + 24);
@@ -382,7 +430,8 @@ namespace UnlockTree
                 box.anchoredPosition = tl; box.sizeDelta = new Vector2(bl.Cols * Layout.CW - 8, bl.Rows * Layout.CH - 8);
                 var done = bl.Ids.All(IsDone);
                 Img(box, done ? new Color(.85f, .65f, .3f, .55f) : new Color(.6f, .6f, .6f, .35f)).raycastTarget = false;          // rim
-                Img(Place(Rect("fill", box), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2)), new Color(.05f, .04f, .03f, .6f)).raycastTarget = false;
+                var bf = Place(Rect("fill", box), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
+                Img(bf, new Color(.05f, .04f, .03f, .6f)).raycastTarget = false; _fills.Add(bf);
                 var st = bl.Ids.All(IsDone) ? State.Done : IsDone(bl.From) || (IsGroup(bl.From) && St(bl.From) != State.Locked) ? State.Available : State.Locked;
                 // the wire ends on the box's left border, half a cell before a normal child, so bend it just before the
                 // border (in the gap after the parent's label) rather than halfway, which would cut through the label
@@ -393,6 +442,8 @@ namespace UnlockTree
                 if (!boxed.Contains(kv.Key) && _pos.TryGetValue(kv.Key, out var c) && _pos.TryGetValue(kv.Value, out var p)) Edge(edges, At(p), At(c), St(kv.Key));
             foreach (var kv in _pos) NodeWidget(kv.Key, At(kv.Value));
             if (_popup != null && _pos.TryGetValue(_popup, out var gp)) Popup(_popup, At(gp));
+            MarkSelected(); Rethicken();
+            if (Plugin.DevMode.Value) Plugin.Log.LogInfo($"Draw {_theme}: {_pos.Count} tiles in {sw.ElapsedMilliseconds} ms");
             var target = _selected != null && _view.GroupOf.TryGetValue(_selected, out var sg) ? sg : _selected;   // a member: scroll to its group
             if (scrollToFrontier && target != null && _pos.TryGetValue(target, out var sp))
             {
@@ -409,7 +460,7 @@ namespace UnlockTree
         {
             var ms = _view.Groups[gid].OrderBy(m => _prog.IsDone(m) ? 1 : _prog.Of(m) == State.Available ? 0 : 2)
                                       .ThenBy(m => _tree.Nodes[m].Depth).ToList();
-            int cols = Mathf.Min(ms.Count, ms.Count > 24 ? 8 : 6), rows = (ms.Count + cols - 1) / cols;
+            int cols = Mathf.Min(ms.Count, 5), rows = (ms.Count + cols - 1) / cols;
             float w = cols * Layout.CW + 16, h = rows * Layout.CH + 16;
             // to the right of the tile, or to its left if it would run off the page; top level with the tile
             var x = at.x + 40; if (x + w > _content.sizeDelta.x && at.x - 40 - w > 0) x = at.x - 40 - w;
@@ -418,11 +469,35 @@ namespace UnlockTree
             if (y - h < -_content.sizeDelta.y) _content.sizeDelta = new Vector2(_content.sizeDelta.x, h - y);   // page shorter than the panel
             if (x + w > _content.sizeDelta.x) _content.sizeDelta = new Vector2(x + w + 8, _content.sizeDelta.y);
             var p = Rect("popup", _content); p.anchorMin = p.anchorMax = p.pivot = new Vector2(0, 1);
-            p.anchoredPosition = new Vector2(x, y); p.sizeDelta = new Vector2(w, h);
+            p.anchoredPosition = new Vector2(x, y); p.sizeDelta = new Vector2(w, h); _popupGo = p.gameObject;
             Img(p, new Color(Style.Gold.r, Style.Gold.g, Style.Gold.b, .8f));                       // rim; blocks clicks to the tree below
-            Img(Place(Rect("fill", p), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2)), new Color(.07f, .055f, .04f, .97f)).raycastTarget = false;
+            var pf = Place(Rect("fill", p), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
+            Img(pf, new Color(.07f, .055f, .04f, .97f)).raycastTarget = false; _fills.Add(pf); Inset(pf, Mathf.Max(2, 1.4f / PixelScale()));
             for (int i = 0; i < ms.Count; i++)
                 NodeWidget(ms[i], new Vector2(8 + (i % cols) * Layout.CW + Layout.CW / 2, -(8 + (i / cols) * Layout.CH + IconY)), p);
+        }
+
+        // Wires and box rims are a few units thick: zoomed far out they'd fall under a pixel and shimmer as the view
+        // moves. Keep them at least ~1.5 screen pixels wide, whatever the zoom and the game's UI scale.
+        static readonly List<(RectTransform r, Vector2 p, Vector2 q)> _segs = new List<(RectTransform, Vector2, Vector2)>();
+        static readonly List<RectTransform> _fills = new List<RectTransform>();
+        static float PixelScale()
+        {
+            var c = _content ? _content.GetComponentInParent<Canvas>() : null;
+            return (c ? c.rootCanvas.scaleFactor : 1) * _zoom;
+        }
+        static float LineWidth() => Mathf.Max(3, 1.6f / PixelScale());
+        static void Thicken(RectTransform r, Vector2 p, Vector2 q, float w)
+        {
+            float x0 = Mathf.Min(p.x, q.x), x1 = Mathf.Max(p.x, q.x), y0 = Mathf.Max(p.y, q.y), y1 = Mathf.Min(p.y, q.y);
+            r.anchoredPosition = new Vector2(x0 - w / 2, y0 + w / 2); r.sizeDelta = new Vector2(x1 - x0 + w, y0 - y1 + w);
+        }
+        static void Inset(RectTransform fill, float rim) { fill.offsetMin = new Vector2(rim, rim); fill.offsetMax = new Vector2(-rim, -rim); }
+        static void Rethicken()
+        {
+            float w = LineWidth(), rim = Mathf.Max(2, 1.4f / PixelScale());
+            foreach (var (r, p, q) in _segs) if (r) Thicken(r, p, q, w);
+            foreach (var f in _fills) if (f) Inset(f, rim);
         }
 
         static void Edge(RectTransform parent, Vector2 a, Vector2 b, State st, float? bendX = null)
@@ -432,9 +507,8 @@ namespace UnlockTree
             void Seg(Vector2 p, Vector2 q)
             {
                 var r = Rect("e", parent); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1);
-                float x0 = Mathf.Min(p.x, q.x), x1 = Mathf.Max(p.x, q.x), y0 = Mathf.Max(p.y, q.y), y1 = Mathf.Min(p.y, q.y);
-                r.anchoredPosition = new Vector2(x0 - 1.5f, y0 + 1.5f); r.sizeDelta = new Vector2(x1 - x0 + 3, y0 - y1 + 3);
                 Img(r, col).raycastTarget = false;
+                _segs.Add((r, p, q)); Thicken(r, p, q, LineWidth());
             }
             Seg(a, new Vector2(mx, a.y)); Seg(new Vector2(mx, a.y), new Vector2(mx, b.y)); Seg(new Vector2(mx, b.y), b);
         }
@@ -456,7 +530,7 @@ namespace UnlockTree
                 }
             }
             var r = Rect(id, parent); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(.5f, .5f);
-            r.anchoredPosition = at; r.sizeDelta = new Vector2(60, 60);
+            r.anchoredPosition = at; r.sizeDelta = new Vector2(60, 60); _widgets[id] = r;
             var frame = Img(r, col, Style.Slot);
             if (!Style.Slot) frame.color = st == State.Done ? new Color(.45f, .35f, .15f) : st == State.Available ? new Color(.2f, .27f, .33f) : new Color(.15f, .15f, .15f);
             Sprite icon = null;
@@ -481,21 +555,20 @@ namespace UnlockTree
                 // an Image and a text can't share a GameObject (one Graphic each): the text goes on a child
                 Txt(Place(Rect("n", badge), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero), $"{ms.Count(_prog.IsDone)}/{ms.Count}", 12, st == State.Done ? Style.Gold : Style.Ink, TextAlignmentOptions.Center).textWrappingMode = TextWrappingModes.NoWrap;
                 var mark = Place(Rect("open", r), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-4, 2), new Vector2(14, 20));
-                Txt(mark, _popup == id ? "−" : "+", 18, Style.Gold, TextAlignmentOptions.Center, true);
+                _marks[id] = Txt(mark, _popup == id ? "−" : "+", 18, Style.Gold, TextAlignmentOptions.Center, true);
             }
             var lab = Place(Rect("label", r), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(-(Layout.CW / 2 - 4), -38), new Vector2(Layout.CW / 2 - 4, -3));
             var lt = Txt(lab, Unknown(id) ? "" : grp ? GroupName(id) : Text.Name(_tree, id), 13, st == State.Locked ? Style.Dim : st == State.Done ? Style.Gold : Style.Ink, TextAlignmentOptions.Top);
             lt.fontSize = 13; lt.enableAutoSizing = true; lt.fontSizeMin = 10; lt.fontSizeMax = 13; lt.lineSpacing = -12;
             if (n != null && (n.Kind == "biome" || n.Kind == "boss")) r.localScale = Vector3.one * 1.15f;
-            if (id == _selected) Img(Place(Rect("sel", r), Vector2.zero, Vector2.one, new Vector2(-4, -4), new Vector2(4, 4)), new Color(1, 1, 1, .18f)).raycastTarget = false;
             var b = r.gameObject.AddComponent<Button>(); b.transition = Selectable.Transition.ColorTint;
             b.onClick.AddListener(() =>
             {
                 if (Arranging) return;
                 if (grp) { ToggleGroup(id); return; }
-                if (!inPopup) _popup = null;   // clicking elsewhere in the tree closes the open group
+                if (!inPopup && _popup != null) { ClosePopup(_popup); _popup = null; }   // clicking elsewhere in the tree closes the open group
                 if (id != _selected) Remember();
-                _selected = id; Draw(); ShowDetail(id);
+                _selected = id; MarkSelected(); ShowDetail(id);
             });
             if (Arranging && !inPopup) r.gameObject.AddComponent<Dragger>().Id = id;
         }
@@ -531,6 +604,22 @@ namespace UnlockTree
         // ---------- zoom: mouse wheel (drag to pan), around the point under the mouse ----------
         static ScrollRect _scroll; static float _zoom = 1;
         const float ZoomMin = .2f, ZoomMax = 1.5f;
+        // A click (not a drag) anywhere on the tree outside the open group's panel and its tile closes the group.
+        static Vector2 _downAt; static bool _downOk;
+        public static void ClickAway()
+        {
+            if (Input.GetMouseButtonDown(0)) { _downAt = Input.mousePosition; _downOk = _popup != null; }
+            if (!Input.GetMouseButtonUp(0) || !_downOk) return;
+            _downOk = false;
+            if (_popup == null || !_viewport || ((Vector2)Input.mousePosition - _downAt).magnitude > 6) return;
+            Vector2 m = Input.mousePosition;
+            if (!RectTransformUtility.RectangleContainsScreenPoint(_viewport, m, null)) return;
+            if (_popupGo && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_popupGo.transform, m, null)) return;
+            if (_widgets.TryGetValue(_popup, out var tile) && tile && RectTransformUtility.RectangleContainsScreenPoint(tile, m, null)) return;
+            var was = _popup; ClosePopup(_popup); _popup = null;
+            if (_selected == was) ShowDetail(was);   // its "click again to close" hint
+        }
+
         public static void Zoom()
         {
             if (!_scroll || !_viewport) return;
@@ -542,7 +631,7 @@ namespace UnlockTree
             // keep the content point under the mouse where it is: view = anchored + local * zoom
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_content, Input.mousePosition, null, out var local);
             var view = _content.anchoredPosition + local * _zoom;
-            _zoom = z; _content.localScale = Vector3.one * z;
+            _zoom = z; _content.localScale = Vector3.one * z; Rethicken();
             var pos = view - local * z;
             // clamp like the scroll rect: content (scaled) stays over the viewport
             var vs = _viewport.rect.size; var cs = _content.sizeDelta * z;

@@ -25,7 +25,7 @@ and the biome things are found in. Nothing is invented.
 ## How to open it
 
 - The **Unlock Tree** button in the inventory, next to Trophies / Skills.
-- Or press **F7** (configurable). **Esc** closes it.
+- Or bind a key with `ToggleKey` in the config (none by default). **Esc** closes it.
 
 ## Configuration
 
@@ -33,7 +33,7 @@ and the biome things are found in. Nothing is invented.
 
 | Setting | Default | |
 |---|---|---|
-| `ToggleKey` | F7 | Open / close the window |
+| `ToggleKey` | (none) | Key to open / close the window, e.g. `F7` |
 | `InventoryButtonOffset` | 0, 0 | Move the inventory button if it overlaps another mod's |
 
 Client-side only: nothing to install on the server.
@@ -47,4 +47,4 @@ Source code, bug reports: https://github.com/OkoThings/UnlockTree
 Un arbre de progression façon Minecraft pour Valheim, construit à partir des vraies conditions du jeu
 (recettes, ateliers, niveaux d'outils, butins, boss, biomes). Cinq pages (Exploration, Artisanat,
 Construction, Combat, Cuisine & culture), les étapes non découvertes restent des **?**, et les boss tués
-par n'importe qui dans le monde comptent. Recherche intégrée pour retrouver une étape découverte. Bouton dans l'inventaire ou touche **F7**.
+par n'importe qui dans le monde comptent. Recherche intégrée pour retrouver une étape découverte. Bouton dans l'inventaire, ou une touche à configurer (`ToggleKey`).

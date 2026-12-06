@@ -10,7 +10,7 @@ namespace UnlockTree
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "okothings.unlocktree";
-        public const string Version = "0.4.2";
+        public const string Version = "0.5.0";
         internal static Plugin Instance;
         internal static BepInEx.Logging.ManualLogSource Log;
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;
@@ -21,7 +21,7 @@ namespace UnlockTree
         void Awake()
         {
             Instance = this; Log = Logger;
-            ToggleKey = Config.Bind("General", "ToggleKey", new KeyboardShortcut(KeyCode.F7), "Open / close the Unlock Tree window");
+            ToggleKey = Config.Bind("General", "ToggleKey", KeyboardShortcut.Empty, "Open / close the Unlock Tree window (no key by default: the inventory button opens it)");
             DevMode = Config.Bind("Dev", "DevMode", false, "Show the Arrange tool: lay out every node of every page by hand. The layout is saved to unlocktree.layout.json in this folder; deploy.sh ships it inside the mod");
             ButtonOffset = Config.Bind("General", "InventoryButtonOffset", Vector2.zero, "Move the inventory button if it overlaps another mod's button");
             _harmony = new Harmony(Guid);
@@ -47,7 +47,7 @@ namespace UnlockTree
                 SagaWindow.Close();
             else if (SagaWindow.IsOpen && !Ui.Typing && (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Mouse3)))
                 Ui.Back();   // right click or the mouse's back button
-            if (SagaWindow.IsOpen) Ui.Zoom();
+            if (SagaWindow.IsOpen) { Ui.Zoom(); Ui.ClickAway(); }
         }
 
         void LateUpdate() => Ui.WasTyping = Ui.Typing;

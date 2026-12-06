@@ -7,7 +7,7 @@ hidden as **?** until you get close to them.
 ![Unlock Tree in game](docs/screenshot.png)
 
 - **Mod**: [OkoThings/UnlockTree on Thunderstore](https://thunderstore.io/c/valheim/p/OkoThings/UnlockTree/).
-  Install it with r2modman / Thunderstore Mod Manager, then open it with the inventory button or **F7**.
+  Install it with r2modman / Thunderstore Mod Manager, then open it with the inventory button (or a key set in `ToggleKey`).
 - **This repository** holds the mod's source (`mod/`) and **OkoSaga**, the Python tools that read the
   game's own data and build the requirement graph the mod ships as a fallback.
 
@@ -64,7 +64,7 @@ The profile defaults to r2modman's `Narnia` profile; set `PROFILE=/path/to/profi
 
 ## Configuration (in game)
 
-`BepInEx/config/okothings.unlocktree.cfg`: `ToggleKey` (F7), `InventoryButtonOffset`, and `Dev.DevMode`,
+`BepInEx/config/okothings.unlocktree.cfg`: `ToggleKey` (none by default), `InventoryButtonOffset`, and `Dev.DevMode`,
 which adds an **Arrange** tool to lay out the pages by hand (saved to `unlocktree.layout.json`, shipped
 inside the mod by `deploy.sh` / `pack.sh`).
 

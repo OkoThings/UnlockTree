@@ -43,6 +43,8 @@ namespace UnlockTree
                 case "piece": case "station": case "level": s.Add("build");
                     if (n.Kind != "piece") s.Add("craft");
                     if (FoodStations.Contains(n.Station ?? n.Id)) s.Add("food");
+                    // feasts are set down with the serving tray: building pieces, but food too
+                    if (n.Options.Any(o => o.How.Any(h => (string)h["tool"] == "Feaster"))) s.Add("food");
                     if (Vehicle(n.Id)) s.Add("explore");
                     break;
                 case "tool": s.Add("craft"); s.Add("explore"); break;
