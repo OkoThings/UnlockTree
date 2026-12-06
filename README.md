@@ -8,9 +8,9 @@ hidden as **?** until you get close to them.
 
 - **Mod**: [OkoThings/UnlockTree on Thunderstore](https://thunderstore.io/c/valheim/p/OkoThings/UnlockTree/).
   Install it with r2modman / Thunderstore Mod Manager, then open it with the inventory button (or a key set in `ToggleKey`).
-- **This repository** holds the mod's source (`mod/`) and the Python tools (`tools/`) that read the game's
-  asset files and build the requirement tree the mod ships: its fallback, and the source of what only the
-  asset files tell (world locations, boss altars, dungeon chests).
+- **This repository** holds the mod's source (`mod/`) and the Python tools (`tools/`) that read from the
+  game's asset files what the running game doesn't load: the contents of world locations, dungeons and
+  boss altars. They ship inside the mod as raw data.
 
 ## Features
 
@@ -21,8 +21,8 @@ hidden as **?** until you get close to them.
 - Search across every page (accents and case ignored).
 - Multiplayer aware: bosses killed by anyone in the world count, and steps your friends must have done are
   marked *done in the world*.
-- The tree is built live from the running game, so it follows game updates. If that fails, the mod falls
-  back to the tree shipped inside it and logs why.
+- The tree is built in game from the game's own data, so it follows game updates and includes items added
+  by other mods. If that fails, the window says so and the BepInEx log tells why.
 - Uses the game's own icons, fonts and translations; the mod's own text is in English and French.
 
 ## Repository layout
@@ -30,14 +30,14 @@ hidden as **?** until you get close to them.
 | Path | What it is |
 |---|---|
 | `mod/` | The BepInEx mod (C#, net472, depends on Jötunn) |
-| `mod/src/Tree.cs`, `LiveBuilder.cs`, `Provider.cs` | The tree: shipped one, built live from the game, which one is used |
+| `mod/src/LiveBuilder.cs`, `Rules.cs` | Builds the tree in game: every rule of what needs what |
+| `mod/src/Tree.cs`, `Provider.cs` | The tree and its solver (depth, parent); building it once per session |
 | `mod/src/Progress.cs`, `Importance.cs` | What the player has done; how useful each step is |
 | `mod/src/Themes.cs`, `View.cs`, `Groups.cs`, `Layout.cs` | Pages: what's on each, group tiles, placement |
 | `mod/src/Window*.cs`, `Style.cs`, `Icons.cs`, `Text.cs` | The window: tree drawing, details panel, search, navigation |
 | `mod/package/` | Thunderstore manifest, README, changelog, icon |
 | `tools/extract.py`, `tools/extract_locations.py` | Read the game install (UnityPy) into JSON |
-| `tools/graph.py` | Turns the extracted data into the requirement graph |
-| `tools/export_mod.py` | Exports that graph as the tree embedded in the mod |
+| `tools/export_world.py` | Exports location contents, boss altars and names as `worlddata.json`, embedded in the mod |
 | `mod/tests/` | xUnit tests (net8) for the parts that don't need the game |
 | `tasks/` | Roadmap |
 
@@ -59,15 +59,16 @@ cd ..
 
 # 2. the mod
 cd mod
-./deploy.sh        # export the tree (tools/export_mod.py), build + install into the profile (BepInEx/plugins)
+./deploy.sh        # export worlddata.json (tools/export_world.py), build + install into the profile (BepInEx/plugins)
 ./deploy.sh dev    # or: hot-reload install (BepInEx/scripts, reload with F6 via BepInEx ScriptEngine)
 ./pack.sh          # Thunderstore zip in mod/dist/
 ```
 
-Tests (no game needed: the tree solver, importance, shared drops, grid sizes, on the shipped tree):
+Tests (no game needed): the rules, the solver and importance, on a tree built in game and saved as
+`mod/tests/fixtures/tree.json` (with DevMode on, the mod writes it to `BepInEx/config/unlocktree.tree.json`).
 
 ```sh
-mod/test.sh        # exports the tree, then dotnet test mod/tests
+mod/test.sh        # dotnet test mod/tests
 ```
 
 The profile defaults to r2modman's `Narnia` profile; set `PROFILE=/path/to/profile` to use another one.
@@ -76,8 +77,8 @@ The profile defaults to r2modman's `Narnia` profile; set `PROFILE=/path/to/profi
 
 `BepInEx/config/okothings.unlocktree.cfg`: `ToggleKey` (none by default), `InventoryButtonOffset`, and `Dev.DevMode`,
 which adds an **Arrange** tool to lay out the pages by hand (saved to `unlocktree.layout.json`, shipped
-inside the mod by `deploy.sh` / `pack.sh`), logs the time of each full redraw, and logs where the live tree
-and the shipped one disagree (`Live vs shipped tree` in the BepInEx log).
+inside the mod by `deploy.sh` / `pack.sh`), logs the time of each full redraw, and saves the tree it built to
+`BepInEx/config/unlocktree.tree.json`.
 
 ## License
 

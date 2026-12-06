@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 PROFILE="${PROFILE:-$HOME/.config/r2modmanPlus-local/Valheim/profiles/Narnia}"
 PLUGINS="$PROFILE/BepInEx/plugins/OkoThings-UnlockTree"
 SCRIPTS="$PROFILE/BepInEx/scripts"
-(cd ../tools && uv run -q export_mod.py ../mod/unlocktree.json)
+(cd ../tools && uv run -q export_world.py ../mod/worlddata.json)
 # the hand-made layout (edited in game with DevMode) ships inside the mod
 [ -f "$PROFILE/BepInEx/config/unlocktree.layout.json" ] && cp "$PROFILE/BepInEx/config/unlocktree.layout.json" unlocktree.layout.json
 dotnet build -c Release -nologo -v q

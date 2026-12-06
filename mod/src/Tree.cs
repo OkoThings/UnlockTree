@@ -53,30 +53,41 @@ namespace UnlockTree
             return n;
         }
 
-        // ---- shipped tree (tools/export_mod.py) ----
-        public static Tree LoadShipped()
+        // ---- JSON: the dev dump of the tree built in game (DevMode), and the tests' fixture ----
+        public static Tree FromJson(string json)
         {
-            using (var s = typeof(Tree).Assembly.GetManifestResourceStream("unlocktree.json"))
-            using (var rd = new StreamReader(s))
+            var j = JObject.Parse(json);
+            var t = new Tree { Source = (string)j["source"] ?? "json" };
+            foreach (JObject o in j["nodes"])
             {
-                var j = JObject.Parse(rd.ReadToEnd());
-                var t = new Tree { Source = "shipped" };
-                foreach (JObject o in j["nodes"])
+                var n = t.Make((string)o["id"], (string)o["kind"], (string)o["token"]);
+                n.En = (string)o["en"]; n.Fr = (string)o["fr"]; n.Prefab = (string)o["prefab"];
+                n.ItemType = (int?)o["itype"] ?? -1; n.Station = (string)o["station"]; n.Level = (int?)o["level"] ?? 0;
+                n.Tool = (string)o["tool"]; n.Tier = (int?)o["tier"] ?? 0;
+                n.Exts = o["exts"]?.Type == JTokenType.Array ? o["exts"].Select(x => (string)x).ToList() : null;
+                foreach (JObject op in o["options"])
                 {
-                    var n = t.Make((string)o["id"], (string)o["kind"], (string)o["token"]);
-                    n.En = (string)o["en"]; n.Fr = (string)o["fr"]; n.Prefab = (string)o["prefab"];
-                    n.ItemType = (int?)o["itype"] ?? -1; n.Station = (string)o["station"]; n.Level = (int?)o["level"] ?? 0;
-                    n.Tool = (string)o["tool"]; n.Tier = (int?)o["tier"] ?? 0;
-                    n.Exts = o["exts"]?.Type == JTokenType.Array ? o["exts"].Select(x => (string)x).ToList() : null;
-                    foreach (JObject op in o["options"])
-                    {
-                        var opt = new Option { Req = op["r"].Select(x => (string)x).ToList() };
-                        foreach (JObject h in op["h"]) opt.How.Add(h);
-                        n.Options.Add(opt);
-                    }
+                    var opt = new Option { Req = op["r"].Select(x => (string)x).ToList() };
+                    foreach (JObject h in op["h"]) opt.How.Add(h);
+                    n.Options.Add(opt);
                 }
-                return t;
             }
+            if (j["mobDrops"] is JObject md) t.MobDrops = md.Properties().ToDictionary(p => p.Name, p => p.Value.Select(x => (string)x).ToList());
+            return t;
+        }
+
+        public string ToJson()
+        {
+            var nodes = new JArray();
+            foreach (var n in Nodes.Values.OrderBy(x => x.Id, StringComparer.Ordinal))
+                nodes.Add(new JObject {
+                    ["id"] = n.Id, ["kind"] = n.Kind, ["token"] = n.Token, ["en"] = n.En, ["fr"] = n.Fr, ["prefab"] = n.Prefab,
+                    ["itype"] = n.ItemType, ["station"] = n.Station, ["level"] = n.Kind == "level" ? n.Level : 0, ["tool"] = n.Tool, ["tier"] = n.Tier,
+                    ["exts"] = n.Exts == null ? null : new JArray(n.Exts),
+                    ["options"] = new JArray(n.Options.Select(o => new JObject { ["r"] = new JArray(o.Req), ["h"] = new JArray(o.How) })) });
+            var j = new JObject { ["source"] = Source, ["nodes"] = nodes };
+            if (MobDrops != null) j["mobDrops"] = JObject.FromObject(MobDrops);
+            return j.ToString(Newtonsoft.Json.Formatting.None);
         }
 
         // ---- solve: depth (shortest way through the hardest requirement), era (biome), parent ----

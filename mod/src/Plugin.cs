@@ -10,7 +10,7 @@ namespace UnlockTree
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "okothings.unlocktree";
-        public const string Version = "0.5.1";
+        public const string Version = "0.6.0";
         internal static Plugin Instance;
         internal static BepInEx.Logging.ManualLogSource Log;
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;

@@ -1,15 +1,21 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace UnlockTree.Tests
 {
-    /// The tree shipped inside the mod (tools/export_mod.py), solved like in game.
-    public class ShippedTreeTests
+    /// A tree built in game (fixtures/tree.json, dumped by the mod in DevMode), solved like in game.
+    public class GameTreeTests
     {
         static readonly Tree T = Load();
-        static Tree Load() { var t = Tree.LoadShipped(); t.Solve(); return t; }
+        static Tree Load()
+        {
+            var t = Tree.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "tree.json")));
+            t.Solve(); return t;
+        }
 
         [Fact]
         public void LoadsAndReachesMostNodes()
@@ -63,6 +69,31 @@ namespace UnlockTree.Tests
             Assert.True(trophy.Reachable);
             Assert.Equal(Tree.Eras.ToList().IndexOf("Mistlands"), trophy.Era);
             Assert.DoesNotContain("mob:DvergerDeepNorth", trophy.Best.Req);
+        }
+
+        [Fact]
+        public void BloodgoldChainIsReachable()
+        {
+            // regression: the ore is only in Deep North locations, behind a tier 6 pickaxe; the whole chain was missing
+            foreach (var id in new[] { "GoldOre", "Gold", "SwordGold", "ArmorDeepNorthHeavyChest" })
+                Assert.True(T.Get(id)?.Reachable == true, id + " unreachable");
+        }
+
+        [Fact]
+        public void YggdrasilShootsNeedAnyTierFourToolNotOnlyBombs()
+        {
+            // regression: tier 4 with no single damage type used to mean "pickaxe", and only bombs reach that
+            var y = T.Get("YggdrasilWood");
+            Assert.Contains(y.Options, o => o.Req.Contains("tool:chop@4"));
+            Assert.DoesNotContain("tool:pickaxe@4", y.Best.Req);
+        }
+
+        [Fact]
+        public void BossesAreSummonedAtTheirAltarAndBiomesFollowTheBosses()
+        {
+            Assert.Contains(T.Get("mob:Eikthyr").Options, o => o.Req.Contains("TrophyDeer"));
+            Assert.Contains(T.Get("biome:BlackForest").Options, o => o.Req.SequenceEqual(new[] { "mob:Eikthyr" }));
+            Assert.Contains(T.Get("mob:FrozenKing").Options, o => o.Req.Contains("gate:LastBossGate_Open"));
         }
 
         [Fact]
@@ -156,6 +187,27 @@ namespace UnlockTree.Tests
         {
             Assert.True(Drops.Proves("TrophyBoar", 3, new Dictionary<string, int>()));
         }
+    }
+
+    public class RulesTests
+    {
+        static Dictionary<string, int> M(int blunt, int slash, int pierce, int chop, int pickaxe) => new Dictionary<string, int> {
+            ["blunt"] = blunt, ["slash"] = slash, ["pierce"] = pierce, ["chop"] = chop, ["pickaxe"] = pickaxe };
+
+        static void Is(string[] kinds, string verb, (List<string> kinds, string verb) got)
+        {
+            Assert.Equal(kinds, got.kinds); Assert.Equal(verb, got.verb);
+        }
+
+        [Fact] public void TreesNeedAnAxe() => Is(new[] { "chop" }, "chop", Rules.Breaking(2, true, null));
+        [Fact] public void OreNeedsAPickaxe() => Is(new[] { "pickaxe" }, "mine", Rules.Breaking(6, false, M(3, 3, 3, 3, 0)));
+        [Fact] public void ChopOnlyNeedsAnAxe() => Is(new[] { "chop" }, "chop", Rules.Breaking(0, false, M(3, 3, 3, 0, 3)));
+        [Fact] public void TieredWithoutSingleTypeTakesAnyTool() =>
+            Is(new[] { "chop", "pickaxe" }, "break", Rules.Breaking(4, false, M(0, 0, 0, 0, 0)));
+        [Fact] public void TieredImmuneToChopTakesAPickaxe() =>
+            Is(new[] { "pickaxe" }, "break", Rules.Breaking(4, false, M(0, 0, 0, 3, 0)));
+        [Fact] public void UntieredAnythingBreaksIt() => Is(new[] { "" }, "break", Rules.Breaking(0, false, M(0, 0, 0, 0, 0)));
+        [Fact] public void IgnoreCountsAsImmune() { Assert.True(Rules.Immune(3)); Assert.True(Rules.Immune(4)); Assert.False(Rules.Immune(0)); }
     }
 
     public class GridTests

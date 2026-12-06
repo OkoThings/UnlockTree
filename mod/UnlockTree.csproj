@@ -19,7 +19,7 @@
     <None Remove="tests/**" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="unlocktree.json" LogicalName="unlocktree.json" />
+    <EmbeddedResource Include="worlddata.json" LogicalName="worlddata.json" />
     <EmbeddedResource Include="button_icon.png" LogicalName="button_icon.png" />
     <EmbeddedResource Include="unlocktree.layout.json" LogicalName="unlocktree.layout.json" Condition="Exists('unlocktree.layout.json')" />
   </ItemGroup>

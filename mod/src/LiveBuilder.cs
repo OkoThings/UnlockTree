@@ -7,9 +7,10 @@ using UnityEngine;
 
 namespace UnlockTree
 {
-    /// Builds the requirement tree from the running game (ObjectDB, ZNetScene, ZoneSystem), following the
-    /// same rules as tools/graph.py. Sources that live inside world locations (boss altars, dungeon chests, locked
-    /// doors) are not loaded in memory, so those options are taken from the shipped tree.
+    /// Builds the requirement tree from the running game (ObjectDB, ZNetScene, ZoneSystem, SpawnSystem). What lives
+    /// inside world locations (boss altars, dungeon chests and spawners, locked doors, the Deep North) isn't loaded
+    /// until a player comes near, so those raw facts ship inside the mod (worlddata.json, tools/export_world.py)
+    /// and go through the same rules here. This is the only place the tree's rules are written.
     public static class LiveBuilder
     {
         static readonly (int bit, string name)[] Biomes = {
@@ -39,12 +40,7 @@ namespace UnlockTree
         static string Label(string prefab, string token) =>
             !string.IsNullOrEmpty(token) && token.StartsWith("$") ? token : Pretty(prefab);
 
-        // ways of getting things that only the asset files tell (world locations, boss altars, eggs hatching,
-        // boss phases...): the live build takes them from the shipped tree
-        static readonly HashSet<string> ShippedOnly = new HashSet<string> {
-            "summon", "offer", "story", "start", "hatch", "growup", "breed", "lay", "throw", "phase", "death" };
-
-        public static Tree Build(Tree shipped)
+        public static Tree Build(JObject world)
         {
             var t = new Tree { Source = "live" };
             var odb = ObjectDB.instance; var zns = ZNetScene.instance; var zs = ZoneSystem.instance;
@@ -135,6 +131,31 @@ namespace UnlockTree
             foreach (var (n, c) in All<CreatureSpawner>()) if (c.m_creaturePrefab) Placed(c.m_creaturePrefab.name, n, c.m_requiredGlobalKey);
             foreach (var (n, c) in All<SpawnArea>()) foreach (var e in c.m_prefabs) if (e.m_prefab) Placed(e.m_prefab.name, n, null);
 
+            // ---- world locations (worlddata.json): what each one holds, where it is, which door keys it needs ----
+            var locations = (world["locations"] as JArray ?? new JArray()).OfType<JObject>().ToList();
+            List<string> Strs(JToken a) => (a as JArray)?.Select(x => (string)x).ToList() ?? new List<string>();
+            // one option per biome the location is found in; its door keys are needed too
+            IEnumerable<List<string>> Places(JObject l, IEnumerable<string> extra) =>
+                Strs(l["biomes"]).Select(b => new[] { "biome:" + b }.Concat(Strs(l["keys"])).Concat(extra).Distinct().OrderBy(x => x).ToList());
+            JObject AtLoc(JObject how, JObject l) { how["loc"] = Label((string)l["name"], null); how["keys"] = new JArray(Strs(l["keys"])); return how; }
+            foreach (var l in locations)
+                foreach (JObject sp in l["spawn"])
+                {
+                    var mob = (string)sp["mob"]; var k = GKey((string)sp["gkey"]);
+                    foreach (var req in Places(l, k))
+                    {
+                        if (!placedOpts.TryGetValue(mob, out var pl)) placedOpts[mob] = pl = new List<(List<string>, JObject)>();
+                        pl.Add((req, AtLoc(H("spawn", ("after", k)), l)));
+                    }
+                }
+
+            // ---- gates and boss altars (worlddata.json) ----
+            foreach (JObject g in world["gates"] ?? new JArray())
+                if (Item((string)g["item"]) != null)
+                    t.Make("gate:" + (string)g["key"], "gate", (string)g["token"])
+                     .Add(new[] { (string)g["item"] }, H("offer", ("item", (string)g["item"]), ("n", (int)g["count"])));
+            var altars = world["altars"] as JObject ?? new JObject();
+
             Node Creature(string p)
             {
                 if (!chars.TryGetValue(p, out var c)) return null;
@@ -142,21 +163,70 @@ namespace UnlockTree
                 n.Prefab = p;
                 if (n.Options.Count > 0 || n.Level == -1) return n;
                 n.Level = -1;  // marks "options filled"
+                var altar = altars[p] as JObject;
+                if (altar != null && Item((string)altar["item"]) != null)
+                {
+                    // summoned at its altar with an offering (the Deep North's last boss also behind its gate)
+                    var it = (string)altar["item"];
+                    var req = new List<string> { it };
+                    if (p == "FrozenKing" && t.Nodes.ContainsKey("gate:LastBossGate_Open")) req.Add("gate:LastBossGate_Open");
+                    var bs = Strs(altar["biomes"]);
+                    foreach (var b in bs.Count > 0 ? bs.Select(x => "biome:" + x) : new string[] { null })
+                        n.Add(b == null ? req : req.Concat(new[] { b }), H("summon", ("item", it), ("n", (int)altar["count"])));
+                }
                 if (spawnOpts.TryGetValue(p, out var so))
                     foreach (var (b, k) in so)
                     {
                         var req = new List<string> { b }; req.AddRange(GKey(k));
                         n.Add(req.OrderBy(x => x), H("roam", ("after", GKey(k))));
                     }
-                if (!c.m_boss && placedOpts.TryGetValue(p, out var po))
+                // placed by world generation or inside a location; not for a boss summoned at an altar
+                if (altar == null && placedOpts.TryGetValue(p, out var po))
                     foreach (var (req, how) in po) n.Add(req.OrderBy(x => x), how);
                 return n;
+            }
+            // more ways a creature appears: hatching, growing up, breeding, thrown bombs, boss phases, death of another
+            void LinkMob(string mob, IEnumerable<string> req, JObject how)
+            {
+                var r = req.ToList();
+                if (mob != null && Creature(mob) is Node n && r.All(x => t.Nodes.ContainsKey(x) || Item(x) != null)) n.Add(r, how);
+            }
+            foreach (var kv in items)
+                if (kv.Value.GetComponent<EggGrow>() is EggGrow eg && eg.m_grownPrefab && Item(kv.Key) != null)
+                    LinkMob(eg.m_grownPrefab.name, new[] { kv.Key }, H("hatch", ("src", kv.Key)));
+            foreach (var kv in chars.ToList())
+            {
+                if (kv.Value.GetComponent<Growup>() is Growup gu && gu.m_grownPrefab && Creature(kv.Key) != null)
+                    LinkMob(gu.m_grownPrefab.name, new[] { "mob:" + kv.Key }, H("growup", ("src", "mob:" + kv.Key)));
+                if (kv.Value.GetComponent<Procreation>() is Procreation pr && pr.m_offspring && Creature(kv.Key) != null)
+                {
+                    var off = pr.m_offspring.name;
+                    if (chars.ContainsKey(off)) LinkMob(off, new[] { "mob:" + kv.Key }, H("breed", ("src", "mob:" + kv.Key)));
+                    else if (Item(off) is Node egg) egg.Add(new[] { "mob:" + kv.Key }, H("lay", ("src", "mob:" + kv.Key)));
+                }
+                var ph = Regex.Match(kv.Key, @"^(.+)_p(\d)$");
+                if (ph.Success && chars.ContainsKey(ph.Groups[1].Value))
+                {
+                    var prev = ph.Groups[2].Value == "2" ? ph.Groups[1].Value : $"{ph.Groups[1].Value}_p{int.Parse(ph.Groups[2].Value) - 1}";
+                    if (chars.ContainsKey(prev) && Creature(prev) != null) LinkMob(kv.Key, new[] { "mob:" + prev }, H("phase", ("src", "mob:" + prev)));
+                }
+            }
+            var craftableItems = new HashSet<string>(odb.m_recipes.Where(r => r && r.m_enabled && r.m_item).Select(r => r.m_item.name));
+            foreach (var kv in items)
+            {
+                var pj = kv.Value.m_itemData.m_shared.m_attack?.m_attackProjectile;
+                var spawn = pj ? pj.GetComponent<Projectile>()?.m_spawnOnHit : null;
+                if (spawn && chars.ContainsKey(spawn.name) && craftableItems.Contains(kv.Key) && Item(kv.Key) != null)
+                    LinkMob(spawn.name, new[] { kv.Key }, H("throw", ("item", kv.Key)));
             }
             var mobDrops = new Dictionary<string, List<string>>();
             foreach (var (p, cd) in All<CharacterDrop>())
             {
                 if (Creature(p) == null) continue;
                 mobDrops[p] = cd.m_drops.Where(d => d.m_prefab).Select(d => d.m_prefab.name).ToList();
+                foreach (var dr in cd.m_drops)
+                    if (dr.m_prefab && chars.ContainsKey(dr.m_prefab.name) && dr.m_prefab.name != p)   // appears when this one dies
+                        LinkMob(dr.m_prefab.name, new[] { "mob:" + p }, H("death", ("src", "mob:" + p)));
                 foreach (var dr in cd.m_drops)
                     if (dr.m_prefab && dr.m_chance > 0 && Item(dr.m_prefab.name) is Node it)
                         it.Add(new[] { "mob:" + p }, H("drop", ("chance", Math.Round(dr.m_chance * 100, 1)),
@@ -190,12 +260,12 @@ namespace UnlockTree
             }
 
             // ---- rocks, trees, ore, breakables ----
-            bool Immune(HitData.DamageModifier m) => m == HitData.DamageModifier.Immune || m == HitData.DamageModifier.Ignore;
-            bool Only(HitData.DamageModifiers m, string k)
+            Dictionary<string, int> Mods(HitData.DamageModifiers m) => new Dictionary<string, int> {
+                ["blunt"] = (int)m.m_blunt, ["slash"] = (int)m.m_slash, ["pierce"] = (int)m.m_pierce, ["chop"] = (int)m.m_chop, ["pickaxe"] = (int)m.m_pickaxe };
+            (List<List<string>> alts, string verb) Breaking(int tier, bool tree, IDictionary<string, int> mods)
             {
-                var all = new Dictionary<string, HitData.DamageModifier> {
-                    ["blunt"] = m.m_blunt, ["slash"] = m.m_slash, ["pierce"] = m.m_pierce, ["chop"] = m.m_chop, ["pickaxe"] = m.m_pickaxe };
-                return all.Where(x => x.Key != k).All(x => Immune(x.Value));
+                var (kinds, verb) = Rules.Breaking(tier, tree, mods);
+                return (kinds.Select(k => k == "" ? new List<string>() : new List<string> { Tool(k, tier) }).ToList(), verb);
             }
             List<string> Drops(DropTable dt) => dt?.m_drops?.Where(d => d.m_item).Select(d => d.m_item.name).ToList() ?? new List<string>();
             foreach (var go in prefabs.Values)
@@ -215,12 +285,9 @@ namespace UnlockTree
                 if (go.GetComponent<DropOnDestroyed>() is DropOnDestroyed dd) drops.AddRange(Drops(dd.m_dropWhenDestroyed));
                 var its = drops.Distinct().Where(x => Item(x) != null).ToList();
                 if (its.Count == 0 || !vegBiomes.TryGetValue(go.name, out var bs)) continue;
-                List<string> req; string verb;
-                if (tree || (mods.HasValue && Only(mods.Value, "chop"))) { req = new List<string> { Tool("chop", tier) }; verb = "chop"; }
-                else if ((mods.HasValue && Only(mods.Value, "pickaxe")) || tier > 0) { req = new List<string> { Tool("pickaxe", tier) }; verb = "mine"; }
-                else { req = new List<string>(); verb = "break"; }
+                var (alts, verb) = Breaking(tier, tree, mods.HasValue ? Mods(mods.Value) : null);
                 var how = H(verb, ("src", Label(go.name, token)));
-                foreach (var it in its) foreach (var b in bs) t.Nodes[it].Add(req.Concat(new[] { "biome:" + b }), how);
+                foreach (var req in alts) foreach (var it in its) foreach (var b in bs) t.Nodes[it].Add(req.Concat(new[] { "biome:" + b }), how);
             }
 
             // ---- pickables ----
@@ -341,42 +408,50 @@ namespace UnlockTree
                 node.Add(req, How(res));
             }
 
-            // ---- from the shipped tree: what only world locations know ----
-            // boss altars (summon), the Deep North gate, biome order, and items found inside locations/dungeons
-            int merged = 0;
-            foreach (var sn in shipped.Nodes.Values)
-                foreach (var o in sn.Options)
+            // ---- items found in world locations (worlddata.json): picked, looted from chests, broken out of things ----
+            foreach (var l in locations)
+            {
+                void At(IEnumerable<string> its, IEnumerable<string> extra, JObject how)
                 {
-                    bool locOnly = o.How.Any(h => h["loc"] != null) || o.How.Any(h => ShippedOnly.Contains((string)h["t"]));
-                    var n = t.Get(sn.Id);
-                    if (!locOnly && n != null && n.Options.Count > 0) continue;
-                    if (n == null)
-                    {
-                        if (sn.Kind == "gate") n = t.Make(sn.Id, "gate", sn.Token);
-                        else if (sn.Kind == "item") n = Item(sn.Id);
-                        else if (sn.Kind == "mob" || sn.Kind == "boss") n = Creature(sn.Prefab ?? sn.Id.Substring(4));
-                        if (n == null) continue;
-                        n.En = sn.En; n.Fr = sn.Fr;
-                    }
-                    foreach (var r in o.Req)
-                    {
-                        if (t.Nodes.ContainsKey(r)) continue;
-                        var s = shipped.Get(r);
-                        if (s?.Kind == "item") Item(r); else if (s?.Kind == "mob" || s?.Kind == "boss") Creature(s.Prefab ?? r.Substring(4));
-                    }
-                    if (!o.Req.All(r => t.Nodes.ContainsKey(r))) continue;
-                    foreach (var h in o.How.DefaultIfEmpty(null)) n.Add(o.Req, h);
-                    merged++;
+                    foreach (var it in its.Distinct())
+                        if (Item(it) is Node n) foreach (var req in Places(l, extra)) n.Add(req, AtLoc((JObject)how.DeepClone(), l));
                 }
+                foreach (JObject pk in l["pick"]) At(Strs(pk["items"]), new string[0], H("pick", ("src", Label((string)pk["src"], (string)pk["name"]))));
+                foreach (JObject lt in l["loot"]) At(Strs(lt["items"]), new string[0], H("loot", ("src", Label((string)lt["src"], null))));
+                foreach (JObject br in l["breaks"])
+                {
+                    var mods = (br["mods"] as JObject)?.Properties().ToDictionary(x => x.Name, x => (int)x.Value);
+                    var (alts, verb) = Breaking((int)br["tier"], (bool)br["tree"], mods);
+                    foreach (var req in alts) At(Strs(br["items"]), req, H(verb, ("src", Label((string)br["src"], (string)br["name"]))));
+                }
+            }
+
+            // ---- biome order: a biome opens once the previous biome's boss is down (altars give each boss's biome) ----
+            var order = new SortedDictionary<int, string>();
+            foreach (var kv in chars)
+                if (kv.Value.m_boss && kv.Value.m_bossOrder > 0 && !order.ContainsKey(kv.Value.m_bossOrder))
+                    order[kv.Value.m_bossOrder] = kv.Key.Contains("_p") ? kv.Key.Substring(0, kv.Key.IndexOf("_p")) : kv.Key;
+            var prevBoss = new Dictionary<string, string>();
+            foreach (var kv in order)
+                if (kv.Key > 1 && order.TryGetValue(kv.Key - 1, out var before) && altars[kv.Value] is JObject al)
+                    foreach (var b in Strs(al["biomes"])) if (!prevBoss.ContainsKey(b)) prevBoss[b] = before;
+            foreach (var (_, b) in Biomes)
+            {
+                var n = t.Nodes["biome:" + b];
+                if (prevBoss.TryGetValue(b, out var boss) && Creature(boss) != null) n.Add(new[] { "mob:" + boss }, H("story", ("boss", "mob:" + boss)));
+                else n.Add(new string[0], H("start"));
+            }
+
             // ---- every build piece: above, a piece only came in when something needed it (a station, a kiln...).
             // The window groups them (walls, furniture...) so the tree stays readable ----
             foreach (var p in toolFor.Keys.ToList())
                 if (prefabs.TryGetValue(p, out var go) && go && go.GetComponent<Piece>() is Piece pc && pc.m_enabled) Piece(p);
 
-            // labels for nodes the game has no name for
+            // names in both languages (search finds a step by its English or French name)
+            var names = world["names"] as JObject ?? new JObject();
             foreach (var n in t.Nodes.Values)
-                if (shipped.Get(n.Id) is Node sn) { n.En = n.En ?? sn.En; n.Fr = n.Fr ?? sn.Fr; }
-            Plugin.Log.LogInfo($"live tree: {t.Nodes.Count} nodes, {merged} location options from the shipped tree");
+                if (n.Token != null && names[n.Token] is JArray nm) { n.En = (string)nm[0]; n.Fr = (string)nm[1]; }
+            Plugin.Log.LogInfo($"live tree: {t.Nodes.Count} nodes, {locations.Count} world locations");
             return t;
         }
     }

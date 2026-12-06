@@ -17,8 +17,8 @@ and the biome things are found in. Nothing is invented.
   and everything it unlocks. Names are clickable and jump to that step.
 - **Multiplayer aware**: bosses killed by anyone in the world count, and steps that your friends must
   have done (because you own something that needs them) are marked *done in the world*.
-- **Built live from the game**, so it follows game updates; falls back to a tree shipped in the mod if
-  anything goes wrong (the reason is written to the BepInEx log).
+- **Built live from the game**, so it follows game updates and includes items from other mods (if
+  something goes wrong, the reason is written to the BepInEx log).
 - Uses the game's own icons, fonts and translations (item names in every language; the mod's own text in
   English and French).
 

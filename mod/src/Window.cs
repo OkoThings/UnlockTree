@@ -179,8 +179,10 @@ namespace UnlockTree
             _foot.text = Arranging
                 ? Text.L("Arrange (dev): every node is shown; drag them into place. Saved to BepInEx/config/unlocktree.layout.json, shipped by deploy.sh.",
                          "Disposer (dev) : tout est affiché ; glisse les éléments. Enregistré dans BepInEx/config/unlocktree.layout.json, intégré par deploy.sh.")
-                : Text.L($"{avail} available on this page · {_view.Done}/{_view.Total} done · tree {(_tree.Source == "live" ? "built from the game" : "shipped")}",
-                         $"{avail} disponibles sur cette page · {_view.Done}/{_view.Total} faits · arbre {(_tree.Source == "live" ? "lu dans le jeu" : "intégré")}");
+                : _tree.Source == "failed"
+                ? Text.L("The tree could not be built: see the BepInEx log (Unlock Tree).", "L'arbre n'a pas pu être construit : voir le log BepInEx (Unlock Tree).")
+                : Text.L($"{avail} available on this page · {_view.Done}/{_view.Total} done",
+                         $"{avail} disponibles sur cette page · {_view.Done}/{_view.Total} faits");
             // a step folded into a group isn't on the page itself: its group's popup holds it (BuildView opened it)
             if (_selected == null || !(_view.Shown.Contains(_selected) || _view.GroupOf.ContainsKey(_selected)))
                 _selected = Nearest(_selected)

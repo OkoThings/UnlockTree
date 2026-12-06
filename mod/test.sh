@@ -1,6 +1,6 @@
 #!/bin/sh
-# Run the tests (tests/): exports the shipped tree first, since the tests solve it.
+# Run the tests (tests/). The tree they check is tests/fixtures/tree.json, a tree built in game: with DevMode on,
+# the mod writes it to BepInEx/config/unlocktree.tree.json (names stripped by tests/fixtures/strip.py).
 set -e
 cd "$(dirname "$0")"
-(cd ../tools && uv run -q export_mod.py ../mod/unlocktree.json)
 dotnet test tests -nologo -v q "$@"

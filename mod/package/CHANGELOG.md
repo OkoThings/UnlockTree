@@ -1,3 +1,13 @@
+## 0.6.0
+
+- The tree is built in game only, with one set of rules. What only the game files know (dungeon and location
+  contents, boss altars, the Deep North gate) ships as data, no longer as a second, separately built tree.
+- Fixed: the whole Bloodgold chain (Nord weapons and armour, casts, the smoker and its dishes...) was missing:
+  its ore only comes from Deep North locations, behind a tier 6 pickaxe.
+- Fixed: Yggdrasil shoots asked for a "pickaxe tier 4" (only bombs are); any tier 4 tool breaks them, axes included.
+- Items added by other mods now take part in the tree.
+- If the tree can't be built, the window says so (details in the BepInEx log) instead of showing an older tree.
+
 ## 0.5.1
 
 - Code cleanup, no change in play: the window code split by concern, leftovers of the old group layout removed.

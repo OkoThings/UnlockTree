@@ -2,8 +2,8 @@
 
 Goal: a Minecraft-style advancement window inside Valheim that shows only what's next:
 available nodes, the done step each comes from, and one locked step ahead as silhouettes.
-The tree is built live from the running game; the extracted tree (tools/graph.py) ships inside the
-mod as a fallback. Nodes can be dragged by hand in an edit mode; positions saved per node id.
+The tree is built in game (LiveBuilder.cs); what only the asset files know (location contents, boss
+altars) ships as raw data (tools/export_world.py → worlddata.json). (Until 0.5.x a Python-built tree shipped as a fallback.) Nodes can be dragged by hand in an edit mode; positions saved per node id.
 
 Legend: [x] done · [~] written, builds, not yet tested in game · [ ] open
 
@@ -76,3 +76,11 @@ Legend: [x] done · [~] written, builds, not yet tested in game · [ ] open
 - [x] Group keys cached; jumping to a group no longer redraws the page
 - [x] Tests: mod/tests (xUnit, net8; solver, importance, shared drops, grids), run with mod/test.sh
 - [~] DevMode logs "Live vs shipped tree" differences (only live / only shipped / depth / parent): read it once in game
+
+## One tree builder (2026-12-06)
+- [x] Diff live vs shipped: bloodgold chain (~70 steps) missing in game (location option needing tool:pickaxe@6 dropped), tool actions only shipped, ArrowWisp (WispArrow mod) only live, 43 tie-break parents
+- [x] tools/graph.py + export_mod.py removed; tools/export_world.py exports raw location facts, altars, gates, names (worlddata.json)
+- [x] LiveBuilder: altars, gates, biome order, location spawns/picks/loot/breaks, hatch/growup/breed/lay/throw/phase/death; Rules.cs (tool for a breakable)
+- [x] No fallback tree: failure shown in the window + log; DevMode dumps the built tree (unlocktree.tree.json)
+- [x] Tests on a fixture dumped from the game (mod/tests/fixtures/tree.json, names stripped by strip.py); 31 pass
+- [x] Result vs old shipped tree: 1419 vs 1428 reachable; differences = tool actions (wanted), ArrowWisp (other mod), Bat_Swamp / Skeleton_Mountains / SeekerBrood roam from spawn lists the game never loads

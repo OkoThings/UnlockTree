@@ -11,6 +11,6 @@ tools/locations.json
 mod/bin/
 mod/obj/
 mod/dist/
-mod/unlocktree.json
+mod/worlddata.json
 mod/tests/bin/
 mod/tests/obj/
