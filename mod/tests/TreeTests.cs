@@ -55,10 +55,18 @@ namespace UnlockTree.Tests
                 Assert.NotNull(n.Best);
                 foreach (var o in n.Options.Where(o => o.Req.All(r => T.Get(r)?.Reachable == true)))
                 {
-                    int d = o.Req.Count == 0 ? 0 : o.Req.Max(r => T.Nodes[r].Depth + 1);
+                    int d = o.Req.Count == 0 ? 0 : o.Req.Max(r => T.Nodes[r].Depth + T.Step(n, o));
                     Assert.True(d >= n.Depth, $"{n.Id}: an option reaches depth {d} < {n.Depth}");
                 }
             }
+        }
+
+        [Fact]
+        public void BossesWeighMoreThanCraftingChains()
+        {
+            // the Ashlands bowl needs Mélange brûlant (long crafting chain) and spices sold after Fader: Fader wins
+            Assert.Equal("SpiceAshlands", T.Get("FeastAshlands_Material").Parent);
+            Assert.True(T.Get("mob:Fader").Depth >= Tree.BossSteps);
         }
 
         [Fact]

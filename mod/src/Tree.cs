@@ -90,25 +90,21 @@ namespace UnlockTree
             return j.ToString(Newtonsoft.Json.Formatting.None);
         }
 
+        /// Steps a node adds on top of its hardest requirement: a boss kill weighs as much as a long crafting chain,
+        /// so what comes after a boss outranks it when picking parents (later phases of a fight count once).
+        public const int BossSteps = 100;
+        public int Step(Node n, Option o) =>
+            n.Kind == "boss" && !o.Req.Any(r => Get(r)?.Kind == "boss") ? BossSteps : 1;
+
         // ---- solve: depth (shortest way through the hardest requirement), era (biome), parent ----
         public void Solve()
         {
             foreach (var n in Nodes.Values) { n.Depth = int.MaxValue; n.Best = null; n.Parent = null; }
-            int D(string id) => Nodes.TryGetValue(id, out var x) ? x.Depth : int.MaxValue;
-            for (int pass = 0; pass < 300; pass++)
+            Depths();
+            foreach (var n in Nodes.Values.Where(x => x.Kind == "level" && x.Exts != null))
             {
-                bool changed = false;
-                foreach (var n in Nodes.Values)
-                {
-                    if (n.Kind == "level") LevelOptions(n);
-                    foreach (var o in n.Options)
-                    {
-                        int v = 0; bool ok = true;
-                        foreach (var r in o.Req) { int d = D(r); if (d == int.MaxValue) { ok = false; break; } v = Math.Max(v, d + 1); }
-                        if (ok && v < n.Depth) { n.Depth = v; n.Best = o; changed = true; }
-                    }
-                }
-                if (!changed) break;
+                LevelOptions(n);
+                if (n.Reachable) n.Best = n.Options[0];
             }
             var prio = new Dictionary<string, int> { { "biome", 4 }, { "boss", 3 }, { "gate", 3 }, { "level", 2 }, { "station", 2 }, { "tool", 1 } };
             foreach (var n in Nodes.Values.Where(x => x.Reachable).OrderBy(x => x.Depth))
@@ -140,6 +136,63 @@ namespace UnlockTree
                             if (!l.Contains(n.Id)) l.Add(n.Id);
                         }
             Importance.Compute(this);
+        }
+
+        /// Knuth's generalisation of Dijkstra to AND/OR graphs: nodes are settled shallowest first; an option is
+        /// ready once all its requirements are settled, and it is deeper than each of them (step >= 1), so a node's
+        /// depth is final when it leaves the queue. Station levels (any k extensions) settle when their previous
+        /// level and k extensions are settled: extensions settle in depth order, so the k-th is the k-th shallowest.
+        void Depths()
+        {
+            var missing = new Dictionary<Option, int>();                        // requirements not settled yet
+            var waiting = new Dictionary<string, List<(Node n, Option o)>>();   // requirement -> options needing it
+            var levels = new Dictionary<string, List<Node>>();                  // previous level / extension -> levels
+            var extDepths = new Dictionary<Node, List<int>>();                  // settled extensions, shallowest first
+            var bestRank = new Dictionary<Node, int>();                         // ties go to the option listed first
+            var queue = new SortedSet<(int d, string id)>();
+            var settled = new HashSet<string>();
+            void Offer(Node n, Option o, int v, int rank)
+            {
+                if (v > n.Depth || v == n.Depth && bestRank[n] <= rank) return;
+                if (n.Reachable) queue.Remove((n.Depth, n.Id));
+                n.Depth = v; n.Best = o; bestRank[n] = rank; queue.Add((v, n.Id));
+            }
+            void Add<T>(Dictionary<string, List<T>> m, string k, T v) { if (!m.TryGetValue(k, out var l)) m[k] = l = new List<T>(); l.Add(v); }
+            string Prev(Node n) => n.Level <= 2 ? n.Station : n.Station + "@" + (n.Level - 1);
+
+            foreach (var n in Nodes.Values)
+            {
+                if (n.Kind == "level" && n.Exts != null)
+                {
+                    extDepths[n] = new List<int>();
+                    Add(levels, Prev(n), n);
+                    foreach (var e in n.Exts.Distinct()) Add(levels, e, n);
+                    continue;
+                }
+                for (int i = 0; i < n.Options.Count; i++)
+                {
+                    var o = n.Options[i]; var req = o.Req.Distinct().ToList();
+                    missing[o] = req.Count;
+                    foreach (var r in req) Add(waiting, r, (n, o));
+                    if (req.Count == 0) Offer(n, o, 0, i);
+                }
+            }
+            while (queue.Count > 0)
+            {
+                var id = queue.Min.id; queue.Remove(queue.Min); settled.Add(id);
+                if (waiting.TryGetValue(id, out var ws))
+                    foreach (var (n, o) in ws)
+                        if (--missing[o] == 0 && !settled.Contains(n.Id))
+                            Offer(n, o, o.Req.Max(r => Nodes[r].Depth) + Step(n, o), n.Options.IndexOf(o));
+                if (levels.TryGetValue(id, out var ls))
+                    foreach (var n in ls.Distinct().Where(x => !settled.Contains(x.Id)))
+                    {
+                        var ds = extDepths[n]; int k = n.Level - 1;
+                        if (n.Exts.Contains(id)) ds.Add(Nodes[id].Depth);
+                        if (ds.Count >= k && settled.Contains(Prev(n)))
+                            Offer(n, null, Math.Max(Nodes[Prev(n)].Depth, ds[k - 1]) + 1, 0);
+                    }
+            }
         }
 
         // station level L needs level L-1 plus one more extension: the easiest one not yet counted
