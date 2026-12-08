@@ -153,6 +153,7 @@ namespace UnlockTree
             var dsr = _detail.gameObject.AddComponent<ScrollRect>(); dsr.content = dc; dsr.viewport = _detail; dsr.horizontal = false;
             dsr.movementType = ScrollRect.MovementType.Clamped; dsr.scrollSensitivity = 30;
 
+            _win = win; Grip(win); ApplyScale();
             _foot = Txt(Place(Rect("foot", win), new Vector2(0, 0), new Vector2(1, 0), new Vector2(24, 10), new Vector2(-24, 38)), "", 13, Style.Dim, TextAlignmentOptions.Left);
             CreateSearch(win, gm);
             return root;

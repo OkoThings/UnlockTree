@@ -34,6 +34,7 @@ and the biome things are found in. Nothing is invented.
 | Setting | Default | |
 |---|---|---|
 | `ToggleKey` | (none) | Key to open / close the window, e.g. `F7` |
+| `WindowScale` | 1 | Size of the window (or drag its bottom-right corner in game; double-click it to reset) |
 | `InventoryButtonOffset` | 0, 0 | Move the inventory button if it overlaps another mod's |
 
 Client-side only: nothing to install on the server.

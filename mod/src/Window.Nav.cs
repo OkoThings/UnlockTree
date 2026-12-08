@@ -72,5 +72,49 @@ namespace UnlockTree
             _content.anchoredPosition = scroll;
             UpdateBack();
         }
-    }
+    
+        // ---------- window size: drag the bottom-right corner, double-click it to reset; kept in the config ----------
+        static RectTransform _win;
+        static float WinScale => _win ? _win.localScale.x : 1;
+        public static void ApplyScale()
+        {
+            if (!_win) return;
+            var s = Plugin.WindowScale.Value;
+            var room = _win.parent is RectTransform p ? p.rect.size : new Vector2(W, H);
+            if (room.x > 0 && room.y > 0) s = Mathf.Min(s, room.x / W, room.y / H);   // never larger than the screen
+            _win.localScale = Vector3.one * Mathf.Max(.5f, s);
+            if (_content) Rethicken();
+        }
+        static void Grip(RectTransform win)
+        {
+            var g = Place(Rect("grip", win), Vector2.right, Vector2.right, new Vector2(-30, 6), new Vector2(-6, 30));
+            Img(g, new Color(0, 0, 0, 0));                                       // catches the mouse
+            for (int i = 1; i <= 3; i++)                                         // three diagonal strokes, like a window corner
+            {
+                float k = 7 * i;                                                 // stroke from (-k, 0) to (0, k), corner-relative
+                var bar = Rect("stroke", g); bar.anchorMin = bar.anchorMax = Vector2.right; bar.pivot = new Vector2(.5f, .5f);
+                bar.anchoredPosition = new Vector2(-3 - k / 2, 3 + k / 2); bar.sizeDelta = new Vector2(k * 1.414f, 2);
+                bar.localRotation = Quaternion.Euler(0, 0, 45);
+                Img(bar, Style.Dim).raycastTarget = false;
+            }
+            g.gameObject.AddComponent<Resizer>();
+        }
+        class Resizer : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
+        {
+            float _s0, _d0; Vector2 _c;
+            public void OnBeginDrag(PointerEventData e)
+            {
+                _c = RectTransformUtility.WorldToScreenPoint(e.pressEventCamera, _win.position);   // the window is centred
+                _d0 = Mathf.Max(1, (e.position - _c).magnitude); _s0 = WinScale;
+            }
+            public void OnDrag(PointerEventData e)
+            {
+                // set the scale directly while dragging (smooth); the config is written once, at the end
+                _win.localScale = Vector3.one * Mathf.Clamp(_s0 * (e.position - _c).magnitude / _d0, .5f, 2.5f);
+                Rethicken();
+            }
+            public void OnEndDrag(PointerEventData e) => Plugin.WindowScale.Value = Mathf.Round(WinScale * 100) / 100;
+            public void OnPointerClick(PointerEventData e) { if (e.clickCount == 2) Plugin.WindowScale.Value = 1; }
+        }
+}
 }

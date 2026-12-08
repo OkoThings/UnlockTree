@@ -1,3 +1,11 @@
+## 0.7.0
+
+- **Resizable window**: drag its bottom-right corner (double-click it to reset). The size is kept in the config
+  (`WindowScale`), and on big screens the window can now be made as large as you like.
+- A boss kill counts as a big step in the tree: what comes after a boss (iron gear after Bonemass, the feasts
+  after the spices sold once the boss is down...) now hangs under that boss's branch instead of a crafting chain.
+- Faster tree solving (one pass instead of repeated sweeps).
+
 ## 0.6.0
 
 - The tree is built in game only, with one set of rules. What only the game files know (dungeon and location

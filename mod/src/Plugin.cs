@@ -10,12 +10,13 @@ namespace UnlockTree
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "okothings.unlocktree";
-        public const string Version = "0.6.0";
+        public const string Version = "0.7.0";
         internal static Plugin Instance;
         internal static BepInEx.Logging.ManualLogSource Log;
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;
         internal static ConfigEntry<Vector2> ButtonOffset;
         internal static ConfigEntry<bool> DevMode;
+        internal static ConfigEntry<float> WindowScale;
         Harmony _harmony;
 
         void Awake()
@@ -23,6 +24,9 @@ namespace UnlockTree
             Instance = this; Log = Logger;
             ToggleKey = Config.Bind("General", "ToggleKey", KeyboardShortcut.Empty, "Open / close the Unlock Tree window (no key by default: the inventory button opens it)");
             DevMode = Config.Bind("Dev", "DevMode", false, "Show the Arrange tool: lay out every node of every page by hand. The layout is saved to unlocktree.layout.json in this folder; deploy.sh ships it inside the mod");
+            WindowScale = Config.Bind("General", "WindowScale", 1f, new ConfigDescription(
+                "Size of the window (drag its bottom-right corner in game; double-click the corner to reset)", new AcceptableValueRange<float>(.5f, 2.5f)));
+            WindowScale.SettingChanged += (_, __) => Ui.ApplyScale();
             ButtonOffset = Config.Bind("General", "InventoryButtonOffset", Vector2.zero, "Move the inventory button if it overlaps another mod's button");
             _harmony = new Harmony(Guid);
             _harmony.PatchAll(typeof(Plugin).Assembly);

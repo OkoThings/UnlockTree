@@ -137,7 +137,7 @@ namespace UnlockTree
         static float PixelScale()
         {
             var c = _content ? _content.GetComponentInParent<Canvas>() : null;
-            return (c ? c.rootCanvas.scaleFactor : 1) * _zoom;
+            return (c ? c.rootCanvas.scaleFactor : 1) * WinScale * _zoom;
         }
         static float LineWidth() => Mathf.Max(3, 1.6f / PixelScale());
         static void Thicken(RectTransform r, Vector2 p, Vector2 q, float w)

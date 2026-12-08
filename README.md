@@ -75,7 +75,7 @@ The profile defaults to r2modman's `Narnia` profile; set `PROFILE=/path/to/profi
 
 ## Configuration (in game)
 
-`BepInEx/config/okothings.unlocktree.cfg`: `ToggleKey` (none by default), `InventoryButtonOffset`, and `Dev.DevMode`,
+`BepInEx/config/okothings.unlocktree.cfg`: `ToggleKey` (none by default), `WindowScale` (also set by dragging the window's corner), `InventoryButtonOffset`, and `Dev.DevMode`,
 which adds an **Arrange** tool to lay out the pages by hand (saved to `unlocktree.layout.json`, shipped
 inside the mod by `deploy.sh` / `pack.sh`), logs the time of each full redraw, and saves the tree it built to
 `BepInEx/config/unlocktree.tree.json`.
