@@ -25,7 +25,7 @@ namespace UnlockTree
             Groups.Name(_tree, _view.GroupKey[id], _view.Groups[id].Where(m => _prog.Of(m) != State.Locked));
         static void BuildView()
         {
-            _view = View.Build(_tree, _prog, _theme, _themes);
+            _view = View.Build(_tree, _prog.IsDone, _theme, _themes);
             // the selected step is inside a group (search, link, back): open that group; else keep the open one
             // only while it still exists on this page
             if (_selected != null && _view.GroupOf.TryGetValue(_selected, out var g)) _popup = g;

@@ -22,7 +22,7 @@ namespace UnlockTree
         public Dictionary<string, string> GroupKey = new Dictionary<string, string>();
         public Dictionary<string, string> GroupOf = new Dictionary<string, string>();
 
-        public static View Build(Tree t, Progress p, string theme, Dictionary<string, HashSet<string>> themes)
+        public static View Build(Tree t, Func<string, bool> isDone, string theme, Dictionary<string, HashSet<string>> themes)
         {
             var v = new View { Theme = theme };
             bool In(string id) => themes.TryGetValue(id, out var s) && s.Contains(theme);
@@ -36,7 +36,7 @@ namespace UnlockTree
             }
             var members = t.Nodes.Values.Where(n => n.Reachable && In(n.Id)).ToList();
             var tp = members.ToDictionary(n => n.Id, Tp);
-            v.Total = members.Count; v.Done = members.Count(n => p.IsDone(n.Id));
+            v.Total = members.Count; v.Done = members.Count(n => isDone(n.Id));
             // the whole tree is always drawn (its shape is laid out by hand); what isn't discovered yet is a "?"
             foreach (var n in members) v.Shown.Add(n.Id);
             foreach (var id in v.Shown)

@@ -44,7 +44,7 @@ namespace UnlockTree
                 case "level": s = PieceIcon(n.Station); break;
                 case "tool":
                     s = ItemIcon(n.Options.Select(o => o.Req.FirstOrDefault()).Where(x => x != null)
-                        .OrderBy(x => ToolRank(x, n.Tool)).ThenBy(x => t.Get(x)?.Depth ?? 99).FirstOrDefault());
+                        .OrderBy(x => ToolRank(x, n.Tool)).ThenBy(x => t.Get(x)?.Depth ?? Depth.Never).FirstOrDefault());
                     break;
                 case "gate": s = ItemIcon(n.Options.SelectMany(o => o.Req).FirstOrDefault()); break;
                 case "mob": case "boss":

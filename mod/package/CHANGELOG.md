@@ -1,8 +1,14 @@
+## 0.7.1
+
+- Depth in the tree is now "bosses killed, then steps" instead of a boss counting as 100 steps: same tree today,
+  but no crafting chain, however long, can ever outrank a boss.
+- Internal: the page layout no longer needs the game to run, so it is covered by tests.
+
 ## 0.7.0
 
 - **Resizable window**: drag its bottom-right corner (double-click it to reset). The size is kept in the config
   (`WindowScale`), and on big screens the window can now be made as large as you like.
-- A boss kill counts as a big step in the tree: what comes after a boss (iron gear after Bonemass, the feasts
+- A boss kill counts as a big step in the tree: what comes after a boss (iron gear after the Elder, the feasts
   after the spices sold once the boss is down...) now hangs under that boss's branch instead of a crafting chain.
 - Faster tree solving (one pass instead of repeated sweeps).
 

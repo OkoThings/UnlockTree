@@ -21,10 +21,10 @@ namespace UnlockTree
         public List<string> Exts;              // level nodes: station extensions that count
         public List<Option> Options = new List<Option>();
         // solved
-        public int Depth = int.MaxValue, Era;
+        public Depth Depth = Depth.Never; public int Era;
         public Option Best;
         public string Parent;
-        public bool Reachable => Depth != int.MaxValue;
+        public bool Reachable => Depth != Depth.Never;
         public double Imp; public int ImpRank, ImpTier;   // Importance.Compute
 
         public void Add(IEnumerable<string> req, JObject how)
@@ -34,6 +34,30 @@ namespace UnlockTree
             if (o == null) { o = new Option { Req = r }; Options.Add(o); }
             if (how != null && o.How.Count < 12 && !o.How.Any(h => JToken.DeepEquals(h, how))) o.How.Add(how);
         }
+    }
+
+    /// How far into the game a step is: bosses killed on the way, then steps. Compared bosses first, so anything
+    /// behind a boss comes after any crafting chain that doesn't need it (iron after the Elder comes after Forge 2,
+    /// the spices sold once Fader is dead come after the longest Ashlands recipe).
+    public readonly struct Depth : IComparable<Depth>, IEquatable<Depth>
+    {
+        public readonly int Bosses, Steps;
+        public Depth(int bosses, int steps) { Bosses = bosses; Steps = steps; }
+        public static readonly Depth Start = new Depth(0, 0), Never = new Depth(int.MaxValue, int.MaxValue);
+        /// one more step; a boss kill counts as a boss instead
+        public Depth Next(bool bossKill) => bossKill ? new Depth(Bosses + 1, Steps) : new Depth(Bosses, Steps + 1);
+        public static Depth Max(Depth a, Depth b) => a >= b ? a : b;
+        public int CompareTo(Depth o) => Bosses != o.Bosses ? Bosses.CompareTo(o.Bosses) : Steps.CompareTo(o.Steps);
+        public bool Equals(Depth o) => Bosses == o.Bosses && Steps == o.Steps;
+        public override bool Equals(object o) => o is Depth d && Equals(d);
+        public override int GetHashCode() => Bosses * 7919 + Steps;
+        public static bool operator <(Depth a, Depth b) => a.CompareTo(b) < 0;
+        public static bool operator >(Depth a, Depth b) => a.CompareTo(b) > 0;
+        public static bool operator <=(Depth a, Depth b) => a.CompareTo(b) <= 0;
+        public static bool operator >=(Depth a, Depth b) => a.CompareTo(b) >= 0;
+        public static bool operator ==(Depth a, Depth b) => a.Equals(b);
+        public static bool operator !=(Depth a, Depth b) => !a.Equals(b);
+        public override string ToString() => Bosses + " bosses + " + Steps;
     }
 
     public class Tree
@@ -90,16 +114,16 @@ namespace UnlockTree
             return j.ToString(Newtonsoft.Json.Formatting.None);
         }
 
-        /// Steps a node adds on top of its hardest requirement: a boss kill weighs as much as a long crafting chain,
-        /// so what comes after a boss outranks it when picking parents (later phases of a fight count once).
-        public const int BossSteps = 100;
-        public int Step(Node n, Option o) =>
-            n.Kind == "boss" && !o.Req.Any(r => Get(r)?.Kind == "boss") ? BossSteps : 1;
+        /// Killing a boss (its first phase: later phases of the same fight don't count again).
+        public bool BossKill(Node n, Option o) => n.Kind == "boss" && !o.Req.Any(r => Get(r)?.Kind == "boss");
+        /// The depth an option gives: its hardest requirement, one step (or one boss) further.
+        public Depth Via(Node n, Option o) =>
+            o.Req.Count == 0 ? Depth.Start : o.Req.Select(r => Nodes[r].Depth).Aggregate(Depth.Max).Next(BossKill(n, o));
 
         // ---- solve: depth (shortest way through the hardest requirement), era (biome), parent ----
         public void Solve()
         {
-            foreach (var n in Nodes.Values) { n.Depth = int.MaxValue; n.Best = null; n.Parent = null; }
+            foreach (var n in Nodes.Values) { n.Depth = Depth.Never; n.Best = null; n.Parent = null; }
             Depths();
             foreach (var n in Nodes.Values.Where(x => x.Kind == "level" && x.Exts != null))
             {
@@ -147,11 +171,11 @@ namespace UnlockTree
             var missing = new Dictionary<Option, int>();                        // requirements not settled yet
             var waiting = new Dictionary<string, List<(Node n, Option o)>>();   // requirement -> options needing it
             var levels = new Dictionary<string, List<Node>>();                  // previous level / extension -> levels
-            var extDepths = new Dictionary<Node, List<int>>();                  // settled extensions, shallowest first
+            var extDepths = new Dictionary<Node, List<Depth>>();                  // settled extensions, shallowest first
             var bestRank = new Dictionary<Node, int>();                         // ties go to the option listed first
-            var queue = new SortedSet<(int d, string id)>();
+            var queue = new SortedSet<(Depth d, string id)>();
             var settled = new HashSet<string>();
-            void Offer(Node n, Option o, int v, int rank)
+            void Offer(Node n, Option o, Depth v, int rank)
             {
                 if (v > n.Depth || v == n.Depth && bestRank[n] <= rank) return;
                 if (n.Reachable) queue.Remove((n.Depth, n.Id));
@@ -164,7 +188,7 @@ namespace UnlockTree
             {
                 if (n.Kind == "level" && n.Exts != null)
                 {
-                    extDepths[n] = new List<int>();
+                    extDepths[n] = new List<Depth>();
                     Add(levels, Prev(n), n);
                     foreach (var e in n.Exts.Distinct()) Add(levels, e, n);
                     continue;
@@ -174,7 +198,7 @@ namespace UnlockTree
                     var o = n.Options[i]; var req = o.Req.Distinct().ToList();
                     missing[o] = req.Count;
                     foreach (var r in req) Add(waiting, r, (n, o));
-                    if (req.Count == 0) Offer(n, o, 0, i);
+                    if (req.Count == 0) Offer(n, o, Depth.Start, i);
                 }
             }
             while (queue.Count > 0)
@@ -183,14 +207,14 @@ namespace UnlockTree
                 if (waiting.TryGetValue(id, out var ws))
                     foreach (var (n, o) in ws)
                         if (--missing[o] == 0 && !settled.Contains(n.Id))
-                            Offer(n, o, o.Req.Max(r => Nodes[r].Depth) + Step(n, o), n.Options.IndexOf(o));
+                            Offer(n, o, Via(n, o), n.Options.IndexOf(o));
                 if (levels.TryGetValue(id, out var ls))
                     foreach (var n in ls.Distinct().Where(x => !settled.Contains(x.Id)))
                     {
                         var ds = extDepths[n]; int k = n.Level - 1;
                         if (n.Exts.Contains(id)) ds.Add(Nodes[id].Depth);
                         if (ds.Count >= k && settled.Contains(Prev(n)))
-                            Offer(n, null, Math.Max(Nodes[Prev(n)].Depth, ds[k - 1]) + 1, 0);
+                            Offer(n, null, Depth.Max(Nodes[Prev(n)].Depth, ds[k - 1]).Next(false), 0);
                     }
             }
         }

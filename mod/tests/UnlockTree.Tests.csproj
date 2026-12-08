@@ -9,7 +9,7 @@
     <RootNamespace>UnlockTree.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../src/Tree.cs;../src/Importance.cs;../src/Drops.cs;../src/Grid.cs;../src/Rules.cs" />
+    <Compile Include="../src/Tree.cs;../src/Importance.cs;../src/Drops.cs;../src/Grid.cs;../src/Rules.cs;../src/View.cs;../src/Layout.cs;../src/Groups.cs" />
     <None Include="fixtures/tree.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -10,17 +10,17 @@ namespace UnlockTree
     public static class Drops
     {
         /// drop prefab -> smallest tree depth among the creatures that give it (creatures not in the tree ignored)
-        public static Dictionary<string, int> Easiest(IDictionary<string, List<string>> mobDrops, IDictionary<string, int> mobDepth)
+        public static Dictionary<string, T> Easiest<T>(IDictionary<string, List<string>> mobDrops, IDictionary<string, T> mobDepth) where T : IComparable<T>
         {
-            var easiest = new Dictionary<string, int>();
+            var easiest = new Dictionary<string, T>();
             foreach (var kv in mobDrops)
                 if (mobDepth.TryGetValue(kv.Key, out var md))
-                    foreach (var d in kv.Value) easiest[d] = easiest.TryGetValue(d, out var e) ? Math.Min(e, md) : md;
+                    foreach (var d in kv.Value) easiest[d] = easiest.TryGetValue(d, out var e) && e.CompareTo(md) <= 0 ? e : md;
             return easiest;
         }
 
         /// can owning `drop` prove a kill of a creature at `depth`?
-        public static bool Proves(string drop, int depth, IDictionary<string, int> easiest) =>
-            !easiest.TryGetValue(drop, out var e) || depth <= e;
+        public static bool Proves<T>(string drop, T depth, IDictionary<string, T> easiest) where T : IComparable<T> =>
+            !easiest.TryGetValue(drop, out var e) || depth.CompareTo(e) <= 0;
     }
 }

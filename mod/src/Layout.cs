@@ -1,57 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using Newtonsoft.Json;
 
 namespace UnlockTree
 {
     /// Places a page: a compact left-to-right tree along the biome/boss spine (see Place), plus the offsets dragged
     /// by hand in dev mode (per theme, saved to unlocktree.layout.json).
-    public static class Layout
+    public static partial class Layout
     {
         public const float CW = 112, CH = 104;
-        static Dictionary<string, float[]> _saved;
-        static string FilePath => Path.Combine(BepInEx.Paths.ConfigPath, "unlocktree.layout.json");
-
-        // Players use the layout shipped inside the mod. In dev mode the working copy in BepInEx/config is
-        // loaded and saved instead; deploy.sh embeds it in the next build.
-        public static Dictionary<string, float[]> Saved
-        {
-            get
-            {
-                if (_saved != null) return _saved;
-                try
-                {
-                    string json = null;
-                    if (Plugin.DevMode.Value && File.Exists(FilePath)) json = File.ReadAllText(FilePath);
-                    else
-                        using (var st = typeof(Layout).Assembly.GetManifestResourceStream("unlocktree.layout.json"))
-                            if (st != null) using (var rd = new StreamReader(st)) json = rd.ReadToEnd();
-                    if (json != null) _saved = JsonConvert.DeserializeObject<Dictionary<string, float[]>>(json);
-                    if (_saved != null && !_saved.ContainsKey("_v2")) { Plugin.Log.LogWarning("old layout format (absolute positions) ignored"); _saved = null; }
-                }
-                catch (Exception e) { Plugin.Log.LogWarning("layout unreadable, using the automatic one: " + e.Message); }
-                return _saved = _saved ?? new Dictionary<string, float[]> { ["_v2"] = new float[] { 2, 0 } };
-            }
-        }
-        static void Save()
-        {
-            if (!Plugin.DevMode.Value) return;
-            try { File.WriteAllText(FilePath, JsonConvert.SerializeObject(Saved, Formatting.Indented)); } catch (Exception e) { Plugin.Log.LogWarning(e.Message); }
-        }
-        public static string Key(string theme, string id) => theme + "|" + id;
-        // A hand move is an offset (columns, rows) from the automatic spot. It applies to the node and its whole
-        // branch; a grid of leaves moves as one ("block:<parent>").
+        /// Hand moves (columns, rows) per theme and node, from the saved layout (Layout.Store.cs); none in tests.
+        public static Func<string, string, (float c, float r)> Offset = (theme, id) => (0, 0);
         public static string BlockKey(string from) => "block:" + from;
-        public static (float c, float r) Offset(string theme, string id) => Saved.TryGetValue(Key(theme, id), out var o) ? (o[0], o[1]) : (0, 0);
-        public static void Move(string theme, string id, float dc, float dr)
-        {
-            var (c, r) = Offset(theme, id); c += dc; r += dr;
-            if (Math.Abs(c) < .01f && Math.Abs(r) < .01f) Saved.Remove(Key(theme, id)); else Saved[Key(theme, id)] = new[] { c, r };
-            Save();
-        }
-        public static void ResetTheme(string theme) { foreach (var k in Saved.Keys.Where(k => k.StartsWith(theme + "|")).ToList()) Saved.Remove(k); Save(); }
 
         /// A box of leaf children drawn as a grid (one edge from the parent to the box instead of one per leaf).
         public class Block { public string From; public float C, R; public int Cols, Rows; public List<string> Ids = new List<string>(); }
@@ -103,7 +63,7 @@ namespace UnlockTree
             {
                 var sh = new Shape(); sh.Add(id, 0, 0);
                 var kids = v.Kids.TryGetValue(id, out var l) ? l : new List<string>();
-                var main = kids.Where(k => Spine(k) > 0).OrderByDescending(Spine).ThenBy(k => t.Get(k)?.Depth ?? 0).FirstOrDefault();
+                var main = kids.Where(k => Spine(k) > 0).OrderByDescending(Spine).ThenBy(k => t.Get(k)?.Depth ?? Depth.Start).FirstOrDefault();
                 var leaves = kids.Where(k => k != main && (!v.Kids.ContainsKey(k) || v.Kids[k].Count == 0)).ToList();
                 var inner = kids.Where(k => k != main).Except(leaves).ToList();
                 // On the spine, this node's own branches hang below it (from row 1) and the next spine step comes after

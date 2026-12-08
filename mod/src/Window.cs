@@ -209,7 +209,7 @@ namespace UnlockTree
             return cands.OrderBy(id => _tree.Nodes[id].Era == f.Era ? 0 : 1)
                         .ThenBy(id => Mathf.Abs(_tree.Nodes[id].Era - f.Era))
                         .ThenBy(id => _prog.Of(id) == State.Available ? 0 : 1)
-                        .ThenBy(id => Mathf.Abs(_tree.Nodes[id].Depth - f.Depth))
+                        .ThenBy(id => Mathf.Abs(_tree.Nodes[id].Depth.Bosses - f.Depth.Bosses)).ThenBy(id => Mathf.Abs(_tree.Nodes[id].Depth.Steps - f.Depth.Steps))
                         .FirstOrDefault();
         }
 

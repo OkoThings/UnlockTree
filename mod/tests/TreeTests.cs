@@ -55,7 +55,7 @@ namespace UnlockTree.Tests
                 Assert.NotNull(n.Best);
                 foreach (var o in n.Options.Where(o => o.Req.All(r => T.Get(r)?.Reachable == true)))
                 {
-                    int d = o.Req.Count == 0 ? 0 : o.Req.Max(r => T.Nodes[r].Depth + T.Step(n, o));
+                    var d = T.Via(n, o);
                     Assert.True(d >= n.Depth, $"{n.Id}: an option reaches depth {d} < {n.Depth}");
                 }
             }
@@ -66,7 +66,7 @@ namespace UnlockTree.Tests
         {
             // the Ashlands bowl needs Mélange brûlant (long crafting chain) and spices sold after Fader: Fader wins
             Assert.Equal("SpiceAshlands", T.Get("FeastAshlands_Material").Parent);
-            Assert.True(T.Get("mob:Fader").Depth >= Tree.BossSteps);
+            Assert.Equal(7, T.Get("mob:Fader").Depth.Bosses);   // Eikthyr, the Elder, Bonemass, Moder, Yagluth, the Queen, Fader itself
         }
 
         [Fact]
@@ -140,10 +140,10 @@ namespace UnlockTree.Tests
         {
             var t = Make(("biome:Meadows", Opts(R())), ("a", Opts(R("biome:Meadows"))), ("b", Opts(R("a"))),
                          ("c", Opts(R("a", "b"), R("biome:Meadows"))));
-            Assert.Equal(0, t.Get("biome:Meadows").Depth);
-            Assert.Equal(1, t.Get("a").Depth);
-            Assert.Equal(2, t.Get("b").Depth);
-            Assert.Equal(1, t.Get("c").Depth);                       // the second way is shorter
+            Assert.Equal(new Depth(0, 0), t.Get("biome:Meadows").Depth);
+            Assert.Equal(new Depth(0, 1), t.Get("a").Depth);
+            Assert.Equal(new Depth(0, 2), t.Get("b").Depth);
+            Assert.Equal(new Depth(0, 1), t.Get("c").Depth);                       // the second way is shorter
             Assert.Equal(new[] { "biome:Meadows" }, t.Get("c").Best.Req);
         }
 
