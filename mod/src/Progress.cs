@@ -53,31 +53,56 @@ namespace UnlockTree
                     mobDrops[go.name] = ds;
                     foreach (var d in ds) dropSources[d] = dropSources.TryGetValue(d, out var c) ? c + 1 : 1;
                 }
-            var mobDepth = t.Nodes.Values.Where(x => (x.Kind == "mob" || x.Kind == "boss") && x.Reachable && x.Prefab != null)
-                            .GroupBy(x => x.Prefab).ToDictionary(g => g.Key, g => g.Min(x => x.Depth));
-            var easiest = Drops.Easiest(mobDrops, mobDepth);
             string Tok(string prefab) { var g = ObjectDB.instance.GetItemPrefab(prefab); return g ? g.GetComponent<ItemDrop>().m_itemData.m_shared.m_name : null; }
+
+            // Facts from the save, and which steps each could prove. A fact several steps share proves only the
+            // easiest of them (Evidence): kill stats are kept by creature name, and the Deep North's frozen
+            // greydwarf is a "$enemy_greydwarf" too; the Dvergr trophy also drops from the Deep North prisoner.
+            var factsOf = new Dictionary<string, List<string>>();
+            void Fact(Node n, string f) { if (!factsOf.TryGetValue(n.Id, out var l)) factsOf[n.Id] = l = new List<string>(); l.Add(f); }
+            foreach (var n in t.Nodes.Values.Where(x => x.Reachable))
+                switch (n.Kind)
+                {
+                    case "item": Fact(n, "known:" + n.Token); Fact(n, "touched:" + n.Id); break;
+                    case "station": Fact(n, "station:" + n.Token); Fact(n, "recipe:" + n.Token); Fact(n, "placed:" + n.Id); break;
+                    case "piece": Fact(n, "recipe:" + n.Token); Fact(n, "placed:" + n.Id); break;
+                    case "mob":
+                    case "boss":
+                        Fact(n, "kill:" + n.Prefab);
+                        var c = ZNetScene.instance.GetPrefab(n.Prefab ?? "")?.GetComponent<Character>();
+                        if (c) Fact(n, "kill:" + c.m_name);
+                        // drops that identify a creature: its trophy, or loot only one or two creatures give
+                        if (mobDrops.TryGetValue(n.Prefab ?? "", out var ds))
+                            foreach (var x in ds.Where(x => x.StartsWith("Trophy") || dropSources[x] <= 2)) Fact(n, "drop:" + x);
+                        break;
+                }
+            bool Has(string f)
+            {
+                int i = f.IndexOf(':'); string k = f.Substring(0, i), v = f.Substring(i + 1);
+                switch (k)
+                {
+                    case "known": return mats.Contains(v);
+                    case "touched": return touched.Contains(v);
+                    case "station": return stations.TryGetValue(v, out var l) && l >= 1;
+                    case "recipe": return recs.Contains(v);
+                    case "placed": return placed.Contains(v);
+                    case "kill": return kills.Contains(v);
+                    case "drop": return mats.Contains(Tok(v) ?? "-") || trophies.Contains(v);
+                }
+                return false;
+            }
+            var proven = Evidence.Proven(factsOf, t.Nodes.Values.Where(x => x.Reachable).ToDictionary(x => x.Id, x => x.Depth), Has);
 
             foreach (var n in t.Nodes.Values.Where(x => x.Reachable))
             {
-                bool v = false;
+                bool v = proven.Contains(n.Id);
                 switch (n.Kind)
                 {
-                    case "item": v = mats.Contains(n.Token ?? "") || touched.Contains(n.Id); break;
-                    case "piece": v = recs.Contains(n.Token ?? "") || placed.Contains(n.Id); break;
-                    case "station": v = (stations.TryGetValue(n.Token ?? "", out var l1) && l1 >= 1) || recs.Contains(n.Token ?? "") || placed.Contains(n.Id); break;
+                    // facts that name exactly one step
                     case "level": v = stations.TryGetValue(n.Token ?? "", out var l) && l >= n.Level; break;
                     case "biome": v = biomes.Contains(n.Id.Substring(6)); break;
                     case "tool": v = n.Options.Any(o => o.Req.Count > 0 && mats.Contains(Tok(o.Req[0]) ?? "-")); break;
-                    case "mob":
-                    case "boss":
-                        var c = ZNetScene.instance.GetPrefab(n.Prefab)?.GetComponent<Character>();
-                        v = kills.Contains(n.Prefab) || (c && (kills.Contains(c.m_name) || World(c.m_defeatSetGlobalKey)));
-                        if (!v && mobDrops.TryGetValue(n.Prefab ?? "", out var ds))
-                            v = ds.Any(x => (x.StartsWith("Trophy") || dropSources[x] <= 2)
-                                            && Drops.Proves(x, n.Depth, easiest)
-                                            && (mats.Contains(Tok(x) ?? "-") || trophies.Contains(x)));
-                        break;
+                    case "boss": v = v || World(ZNetScene.instance.GetPrefab(n.Prefab ?? "")?.GetComponent<Character>()?.m_defeatSetGlobalKey); break;
                     case "gate": v = World(n.Id.Substring(5)); break;
                 }
                 p.Done[n.Id] = v;

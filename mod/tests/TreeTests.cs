@@ -11,7 +11,7 @@ namespace UnlockTree.Tests
     public class GameTreeTests
     {
         static readonly Tree T = Load();
-        static Tree Load()
+        internal static Tree Load()
         {
             var t = Tree.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "tree.json")));
             t.Solve(); return t;
@@ -173,8 +173,35 @@ namespace UnlockTree.Tests
         }
     }
 
-    public class DropsTests
+    public class EvidenceTests
     {
+        [Fact]
+        public void EveryKindOfFactFollowsTheSameRule()
+        {
+            // a kill name and a trophy shared with a Deep North variant, plus a fact only the deep one has
+            var facts = new Dictionary<string, List<string>> {
+                ["mob:Greydwarf"] = new List<string> { "kill:$enemy_greydwarf", "drop:TrophyGreydwarf" },
+                ["mob:Greydwarf_Frozen"] = new List<string> { "kill:$enemy_greydwarf", "drop:TrophyGreydwarf", "kill:Greydwarf_Frozen" } };
+            var depth = new Dictionary<string, int> { ["mob:Greydwarf"] = 1, ["mob:Greydwarf_Frozen"] = 718 };
+            var has = new HashSet<string> { "kill:$enemy_greydwarf", "drop:TrophyGreydwarf" };
+            Assert.Equal(new[] { "mob:Greydwarf" }, Evidence.Proven(facts, depth, has.Contains).ToArray());
+            has.Add("kill:Greydwarf_Frozen");                                  // its own fact still proves it
+            Assert.Equal(2, Evidence.Proven(facts, depth, has.Contains).Count);
+        }
+
+        [Fact]
+        public void SharedKillNameOnlyProvesTheEasiestCreature()
+        {
+            // kill stats are by name: a Meadows greydwarf kill must not count for the Deep North's frozen greydwarf
+            var t = GameTreeTests.Load();
+            var names = new Dictionary<string, List<string>> {
+                ["Greydwarf"] = new List<string> { "$enemy_greydwarf" }, ["Greydwarf_Frozen"] = new List<string> { "$enemy_greydwarf" } };
+            var depth = new Dictionary<string, Depth> { ["Greydwarf"] = t.Get("mob:Greydwarf").Depth, ["Greydwarf_Frozen"] = t.Get("mob:Greydwarf_Frozen").Depth };
+            var easiest = Evidence.Easiest(names, depth);
+            Assert.True(Evidence.Proves("$enemy_greydwarf", depth["Greydwarf"], easiest));
+            Assert.False(Evidence.Proves("$enemy_greydwarf", depth["Greydwarf_Frozen"], easiest));
+        }
+
         [Fact]
         public void SharedTrophyOnlyProvesTheEasiestCreatures()
         {
@@ -184,16 +211,16 @@ namespace UnlockTree.Tests
                 ["DvergerDeepNorth"] = new List<string> { "TrophyDvergr" },
                 ["NotInTree"] = new List<string> { "TrophyDvergr" } };
             var depth = new Dictionary<string, int> { ["Dverger"] = 17, ["DvergerMage"] = 17, ["DvergerDeepNorth"] = 27 };
-            var e = Drops.Easiest(drops, depth);
+            var e = Evidence.Easiest(drops, depth);
             Assert.Equal(17, e["TrophyDvergr"]);
-            Assert.True(Drops.Proves("TrophyDvergr", 17, e));
-            Assert.False(Drops.Proves("TrophyDvergr", 27, e));
+            Assert.True(Evidence.Proves("TrophyDvergr", 17, e));
+            Assert.False(Evidence.Proves("TrophyDvergr", 27, e));
         }
 
         [Fact]
         public void UnknownDropProves()
         {
-            Assert.True(Drops.Proves("TrophyBoar", 3, new Dictionary<string, int>()));
+            Assert.True(Evidence.Proves("TrophyBoar", 3, new Dictionary<string, int>()));
         }
     }
 

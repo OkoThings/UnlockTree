@@ -1,3 +1,10 @@
+## 0.7.2
+
+- Fixed: the Deep North showed as done without ever going there. Kills are recorded by creature name, and the
+  Deep North's frozen greydwarfs and skeletons share their names with the ordinary ones.
+- One rule for everything the save shows (known names and recipes, kills, trophies, loot): a fact several steps
+  share only proves the easiest of them.
+
 ## 0.7.1
 
 - Depth in the tree is now "bosses killed, then steps" instead of a boss counting as 100 steps: same tree today,
